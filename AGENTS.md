@@ -1,0 +1,44 @@
+# Notes for agents
+
+Android VPN client (Kotlin/Compose) around the sing-box core (`libbox.aar`,
+`io.nekohasekai.libbox`). Package `ir.rahgozar.vpn`.
+
+## Building
+
+* `libbox.aar` is **not** in the repo. It is built by `scripts/build-libbox.sh` or by
+  `.github/workflows/android.yml` (Go 1.26 + NDK r28 + `sagernet/gomobile`). Pinned
+  sing-box version lives in that workflow (`v1.14.10`).
+* Without the AAR nothing compiles: every `io.nekohasekai.libbox.*` reference is unresolved.
+  There is no Android SDK in the default sandbox, so a full build is usually impossible.
+* `./gradlew assembleDebug` after dropping the AAR into `app/libs/`.
+
+## Checking configuration changes without a build
+
+The generated sing-box config can be validated against the real core:
+
+```bash
+curl -sL -o sb.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-linux-amd64.tar.gz
+tar xzf sb.tar.gz && ./sing-box-1.14.10-linux-amd64/sing-box check -c config.json
+```
+
+`sing-box check` is silent on success. It accepts `type: "local"`, but the libbox
+`Libbox.checkConfig` path builds the core without a `PlatformInterface`, so the app swaps
+the local DNS server for a UDP stub before validating (`core/Core.kt`).
+
+## DNS design (do not regress)
+
+* `dns-direct` is `type: "local"` → `core/LocalDns.kt` implements libbox
+  `LocalDNSTransport` with `DnsResolver`/`Network.getAllByName` pinned to the **physical**
+  (non-VPN) network. It resolves the proxy's own domain; using a proxied resolver here is
+  a chicken-and-egg loop.
+* `dns-proxy` is DoH through the proxy (`ConfigBuilder.parseDnsTarget`).
+* `route.default_domain_resolver` must stay `dns-direct`.
+* `PlatformInterface.localDNSTransport()` must return `LocalDns` in both
+  `AndroidPlatform` and `StubPlatform` (the speed tester uses the same DNS section).
+
+## Conventions
+
+* Strings must exist in both `values/strings.xml` and `values-fa/strings.xml`.
+* `Store` keeps profiles in memory and writes them through a single debounced disk thread.
+* Speed tests and the tunnel share one sing-box core: `SpeedTester` owns it exclusively
+  (`compareAndSet`), the service waits with `SpeedTester.awaitIdle`.

@@ -1,8 +1,10 @@
 package ir.rahgozar.vpn.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +25,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -170,9 +171,8 @@ fun ServersScreen() {
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 if (testing) {
-                    LinearProgressIndicator(
-                        progress = if (testTotal > 0) tested.toFloat() / testTotal else 0f,
-                        modifier = Modifier.fillMaxWidth(),
+                    ProgressBar(
+                        fraction = if (testTotal > 0) tested.toFloat() / testTotal else 0f,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -289,6 +289,29 @@ private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ProgressBar(fraction: Float) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .background(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(3.dp),
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .height(6.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(3.dp),
+                ),
+        )
     }
 }
 

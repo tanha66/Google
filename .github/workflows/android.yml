@@ -99,7 +99,30 @@ jobs:
           gradle-version: '8.7'
 
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle.log
+
+      # Compiler output lives in the (unreachable) job log; turn it into
+      # annotations so failures can be read from the run summary.
+      - name: Report build errors
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import re
+
+          try:
+              lines = open("gradle.log", errors="ignore").read().splitlines()
+          except FileNotFoundError:
+              print("::error::gradle.log was not created")
+              raise SystemExit(0)
+
+          hits = [l for l in lines if l.startswith("e: ") or "error:" in l or l.startswith("FAILURE:")]
+          if not hits:
+              hits = lines[-40:]
+          for line in hits[:20]:
+              print("::error::" + line.replace("\r", "")[:900])
+          EOF
 
       - name: Collect APKs
         run: |

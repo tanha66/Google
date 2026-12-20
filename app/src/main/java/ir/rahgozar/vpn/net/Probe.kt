@@ -62,17 +62,20 @@ object Probe {
             InetSocketAddress(InetAddress.getLoopbackAddress(), socksPort),
         )
         val started = System.currentTimeMillis()
-        var raw: Socket? = null
-        var socket: Socket? = null
+        val raw = Socket(proxy)
+        var secure: Socket? = null
         try {
-            raw = Socket(proxy)
-            raw.connect(InetSocketAddress.createUnresolved(target.host, target.port), connectTimeoutMs)
+            raw.connect(
+                InetSocketAddress.createUnresolved(target.host, target.port),
+                connectTimeoutMs,
+            )
             raw.soTimeout = connectTimeoutMs
-            socket = if (target.secure) {
+            val socket: Socket = if (target.secure) {
                 val ssl = SSLSocketFactory.getDefault()
                     .createSocket(raw, target.host, target.port, true) as SSLSocket
                 ssl.soTimeout = connectTimeoutMs
                 ssl.startHandshake()
+                secure = ssl
                 ssl
             } else {
                 raw
@@ -120,8 +123,8 @@ object Probe {
             }
             return Result(status, latency, received, System.currentTimeMillis() - bodyStarted)
         } finally {
-            runCatching { socket?.close() }
-            runCatching { raw?.close() }
+            runCatching { secure?.close() }
+            runCatching { raw.close() }
         }
     }
 }

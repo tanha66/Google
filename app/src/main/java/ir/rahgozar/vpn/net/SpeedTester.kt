@@ -88,62 +88,64 @@ object SpeedTester {
         }
     }
 
-    private fun testOne(profile: Profile): Outcome = synchronized(runLock) {
-        val outbound = LinkParser.parse(profile.link, "", 0)?.outbound
-            ?: return Outcome(-1, -1, false, "unsupported link")
+    private fun testOne(profile: Profile): Outcome {
+        synchronized(runLock) {
+            val outbound = LinkParser.parse(profile.link, "", 0)?.outbound
+                ?: return Outcome(-1, -1, false, "unsupported link")
 
-        val port = freePort()
-        val config = ConfigBuilder.buildProxyOnly(outbound, port)
-        val server = Libbox.newCommandServer(TestCommandHandler, platform)
-            ?: return Outcome(-1, -1, false, "core refused to start")
+            val port = freePort()
+            val config = ConfigBuilder.buildProxyOnly(outbound, port)
+            val server = Libbox.newCommandServer(TestCommandHandler, platform)
+                ?: return Outcome(-1, -1, false, "core refused to start")
 
-        try {
-            server.start()
-            server.startOrReloadService(config, OverrideOptions())
-            if (!awaitPort(port, 4000)) {
-                return Outcome(-1, -1, false, "proxy did not start")
-            }
-
-            var latency = -1
-            var reachable = false
-            for (url in latencyTargets) {
-                val target = Probe.Target.parse(url) ?: continue
-                val result = runCatching {
-                    Probe.fetch(port, target, connectTimeoutMs = CONNECT_TIMEOUT_MS)
-                }.getOrNull() ?: continue
-                if (result.status in 200..399) {
-                    latency = result.latencyMs
-                    reachable = true
-                    break
+            try {
+                server.start()
+                server.startOrReloadService(config, OverrideOptions())
+                if (!awaitPort(port, 4000)) {
+                    return Outcome(-1, -1, false, "proxy did not start")
                 }
-            }
-            if (!reachable) {
-                return Outcome(-1, -1, false, "no response")
-            }
 
-            var kbps = -1
-            for (url in speedTargets) {
-                val target = Probe.Target.parse(url) ?: continue
-                val result = runCatching {
-                    Probe.fetch(
-                        port,
-                        target,
-                        connectTimeoutMs = CONNECT_TIMEOUT_MS,
-                        maxBytes = SPEED_BYTES,
-                        budgetMs = SPEED_BUDGET_MS,
-                    )
-                }.getOrNull() ?: continue
-                if (result.status in 200..399 && result.bytes > 40_000 && result.elapsedMs > 50) {
-                    // bits / millisecond == kbit / second
-                    kbps = (result.bytes.toLong() * 8 / result.elapsedMs).toInt()
-                    break
+                var latency = -1
+                var reachable = false
+                for (url in latencyTargets) {
+                    val target = Probe.Target.parse(url) ?: continue
+                    val result = runCatching {
+                        Probe.fetch(port, target, connectTimeoutMs = CONNECT_TIMEOUT_MS)
+                    }.getOrNull() ?: continue
+                    if (result.status in 200..399) {
+                        latency = result.latencyMs
+                        reachable = true
+                        break
+                    }
                 }
-            }
+                if (!reachable) {
+                    return Outcome(-1, -1, false, "no response")
+                }
 
-            return Outcome(latency, kbps, true, null)
-        } finally {
-            runCatching { server.closeService() }
-            runCatching { server.close() }
+                var kbps = -1
+                for (url in speedTargets) {
+                    val target = Probe.Target.parse(url) ?: continue
+                    val result = runCatching {
+                        Probe.fetch(
+                            port,
+                            target,
+                            connectTimeoutMs = CONNECT_TIMEOUT_MS,
+                            maxBytes = SPEED_BYTES,
+                            budgetMs = SPEED_BUDGET_MS,
+                        )
+                    }.getOrNull() ?: continue
+                    if (result.status in 200..399 && result.bytes > 40_000 && result.elapsedMs > 50) {
+                        // bits / millisecond == kbit / second
+                        kbps = (result.bytes.toLong() * 8 / result.elapsedMs).toInt()
+                        break
+                    }
+                }
+
+                return Outcome(latency, kbps, true, null)
+            } finally {
+                runCatching { server.closeService() }
+                runCatching { server.close() }
+            }
         }
     }
 
@@ -157,9 +159,12 @@ object SpeedTester {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             try {
-                Socket().use {
-                    it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 250)
+                val probe = Socket()
+                try {
+                    probe.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 250)
                     return true
+                } finally {
+                    runCatching { probe.close() }
                 }
             } catch (t: Throwable) {
                 Thread.sleep(60)

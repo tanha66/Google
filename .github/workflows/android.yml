@@ -11,6 +11,9 @@ env:
   SING_BOX_VERSION: v1.14.10
   GOMOBILE_VERSION: v0.1.13
 
+permissions:
+  contents: write
+
 jobs:
   libbox:
     name: Build sing-box core (libbox.aar)
@@ -105,15 +108,25 @@ jobs:
           shopt -s nullglob
           found=0
           for apk in app/build/outputs/apk/debug/*.apk; do
-            base="$(basename "$apk" .apk)"
-            cp "$apk" "dist/${base}-build${GITHUB_RUN_NUMBER}.apk"
+            base="$(basename "$apk" .apk)"      # app-arm64-v8a-debug / app-debug
+            abi="${base#app-}"
+            abi="${abi%-debug}"
+            if [ -z "$abi" ] || [ "$abi" = "debug" ]; then
+              name="rahgozar-universal.apk"
+            else
+              name="rahgozar-${abi}.apk"
+            fi
+            cp "$apk" "dist/${name}"
             found=1
           done
           if [ "$found" -eq 0 ]; then
             echo "no APK was produced" >&2
             exit 1
           fi
-          ls -lh dist
+          cd dist
+          sha256sum ./*.apk >SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -lh
 
       - uses: actions/upload-artifact@v4
         with:
@@ -121,9 +134,22 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
-      - name: Attach APK to release
+      - name: Publish release with APKs
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.apk
-          generate_release_notes: true
+          name: Rahgozar ${{ github.ref_name }}
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          prerelease: true
+          fail_on_unmatched_files: true
+          body: |
+            Debug-signed builds of Rahgozar, one APK per CPU architecture.
+
+            * `rahgozar-arm64-v8a.apk` — almost every phone sold in the last ~8 years
+            * `rahgozar-armeabi-v7a.apk` — older 32-bit devices
+            * `rahgozar-x86.apk`, `rahgozar-x86_64.apk` — emulators / x86 tablets
+
+            Verify with `SHA256SUMS.txt`. The native core is sing-box (GPL-3.0-or-later),
+            see the repository README for how it is built.

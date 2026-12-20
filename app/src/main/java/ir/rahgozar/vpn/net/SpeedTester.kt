@@ -139,11 +139,20 @@ object SpeedTester {
         }
     }
 
-    private fun runBatch(targets: List<Profile>, onResult: (Profile, Outcome) -> Unit) {
+    private suspend fun runBatch(targets: List<Profile>, onResult: (Profile, Outcome) -> Unit) {
         cancelled = false
         total.value = targets.size
         done.value = 0
-        for (profile in targets) {
+
+        // Drop everything that cannot even open a socket first: on the public
+        // lists that is most of them, and it costs milliseconds per server.
+        val (alive, unreachable) = QuickScan.partition(targets) { cancelled }
+        for (profile in unreachable) {
+            if (cancelled) return
+            onResult(profile, Outcome(-1, -1, false, "unreachable"))
+            done.value += 1
+        }
+        for (profile in alive) {
             if (cancelled) break
             val outcome = try {
                 testOne(profile)

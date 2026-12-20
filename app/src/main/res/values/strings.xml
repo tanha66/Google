@@ -121,4 +121,5 @@
     <string name="diag_dns">DNS</string>
     <string name="diag_traffic">Real traffic</string>
     <string name="diag_tunnel">Tunnel</string>
+    <string name="settings_iran_direct">Iranian sites and banks go direct (no VPN)</string>
 </resources>

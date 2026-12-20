@@ -22,6 +22,7 @@ object Store {
     private const val KEY_ALLOW_BYPASS = "allow_bypass"
     private const val KEY_DNS_THROUGH_PROXY = "dns_through_proxy"
     private const val KEY_LAN_DIRECT = "lan_direct"
+    private const val KEY_IRAN_DIRECT = "iran_direct"
     private const val KEY_DNS_SERVER = "dns_server"
     private const val KEY_SELECTED = "selected"
     private const val KEY_PROFILES = "profiles"
@@ -55,6 +56,7 @@ object Store {
     val allowBypass = MutableStateFlow(false)
     val dnsThroughProxy = MutableStateFlow(true)
     val lanDirect = MutableStateFlow(true)
+    val iranDirect = MutableStateFlow(true)
     val dnsServer = MutableStateFlow(DEFAULT_DNS_SERVER)
     val autoSelect = MutableStateFlow(true)
     val autoTest = MutableStateFlow(true)
@@ -72,6 +74,7 @@ object Store {
         allowBypass.value = prefs.getBoolean(KEY_ALLOW_BYPASS, false)
         dnsThroughProxy.value = prefs.getBoolean(KEY_DNS_THROUGH_PROXY, true)
         lanDirect.value = prefs.getBoolean(KEY_LAN_DIRECT, true)
+        iranDirect.value = prefs.getBoolean(KEY_IRAN_DIRECT, true)
         dnsServer.value = prefs.getString(KEY_DNS_SERVER, DEFAULT_DNS_SERVER) ?: DEFAULT_DNS_SERVER
         autoSelect.value = prefs.getBoolean(KEY_AUTO_SELECT, true)
         autoTest.value = prefs.getBoolean(KEY_AUTO_TEST, true)
@@ -334,6 +337,11 @@ object Store {
     fun setLanDirect(value: Boolean) {
         lanDirect.value = value
         prefs.edit().putBoolean(KEY_LAN_DIRECT, value).apply()
+    }
+
+    fun setIranDirect(value: Boolean) {
+        iranDirect.value = value
+        prefs.edit().putBoolean(KEY_IRAN_DIRECT, value).apply()
     }
 
     fun setAutoSelect(value: Boolean) {

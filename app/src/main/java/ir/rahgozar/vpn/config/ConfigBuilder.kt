@@ -27,6 +27,8 @@ object ConfigBuilder {
         val ipv6: Boolean,
         val dnsThroughProxy: Boolean,
         val lanDirect: Boolean,
+        /** Iranian domains bypass the tunnel: local banks and services block VPN IPs. */
+        val iranDirect: Boolean,
         val dnsServer: String,
         /** Local SOCKS inbound for the in-app connection check; 0 disables it. */
         val socksPort: Int = 0,
@@ -123,6 +125,16 @@ object ConfigBuilder {
                 },
             )
         }
+        if (options.iranDirect) {
+            // Iranian services (banks, payment gateways, .ir sites) refuse VPN
+            // addresses, so they must not enter the tunnel at all.
+            rules.put(
+                JSONObject().apply {
+                    put("domain_suffix", JSONArray().put(".ir"))
+                    put("outbound", TAG_DIRECT)
+                },
+            )
+        }
 
         val outbounds = JSONArray()
         outbounds.put(outbound)
@@ -142,6 +154,7 @@ object ConfigBuilder {
                 options.dnsServer,
                 remoteFinal = options.dnsThroughProxy,
                 ipv4Only = !options.ipv6,
+                iranDirect = options.iranDirect,
             ),
         )
         val inbounds = JSONArray().put(
@@ -188,6 +201,7 @@ object ConfigBuilder {
         dnsServer: String,
         remoteFinal: Boolean,
         ipv4Only: Boolean = false,
+        iranDirect: Boolean = false,
     ): JSONObject {
         val servers = JSONArray()
         // The device resolver, pinned to the physical network. It resolves the
@@ -202,6 +216,19 @@ object ConfigBuilder {
         servers.put(serverJson(parseDnsTarget(dnsServer), DNS_PROXY, LinkParser.TAG_PROXY))
         return JSONObject().apply {
             put("servers", servers)
+            if (iranDirect) {
+                // Iranian domains are answered by the device resolver, the same
+                // way their traffic leaves the tunnel directly.
+                put(
+                    "rules",
+                    JSONArray().put(
+                        JSONObject().apply {
+                            put("domain_suffix", JSONArray().put(".ir"))
+                            put("server", DNS_DIRECT)
+                        },
+                    ),
+                )
+            }
             put("final", if (remoteFinal) DNS_PROXY else DNS_DIRECT)
             // Without an IPv6 address on the tun an AAAA answer can only hang.
             put("strategy", if (ipv4Only) "ipv4_only" else "prefer_ipv4")

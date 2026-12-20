@@ -280,6 +280,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         ipv6 = Store.ipv6.value,
         dnsThroughProxy = Store.dnsThroughProxy.value,
         lanDirect = Store.lanDirect.value,
+        iranDirect = Store.iranDirect.value,
         dnsServer = Store.dnsServer.value,
         socksPort = socksPort,
     )

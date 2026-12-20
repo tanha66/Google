@@ -114,4 +114,5 @@
     <string name="diag_dns">DNS</string>
     <string name="diag_traffic">ترافیک واقعی</string>
     <string name="diag_tunnel">تونل</string>
+    <string name="settings_iran_direct">سایت‌ها و بانک‌های ایرانی مستقیم بروند (بدون VPN)</string>
 </resources>

@@ -42,3 +42,16 @@ the local DNS server for a UDP stub before validating (`core/Core.kt`).
 * `Store` keeps profiles in memory and writes them through a single debounced disk thread.
 * Speed tests and the tunnel share one sing-box core: `SpeedTester` owns it exclusively
   (`compareAndSet`), the service waits with `SpeedTester.awaitIdle`.
+
+## Iran specific invariants
+
+- `dns-direct` must never resolve through the tunnel and must reject hijacked
+  answers: Iranian ISPs answer blocked domains with `10.10.34.0/24`. `LocalDns`
+  detects that (`DnsCodec.isPoisoned`) and retries against public resolvers over
+  UDP on the physical network only.
+- `.ir` domains bypass the tunnel (route rule + DNS rule, `Store.iranDirect`):
+  Iranian banks and payment gateways reject VPN addresses.
+- The tunnel always exposes a loopback SOCKS inbound (`ConfigBuilder.Options.socksPort`);
+  `net/Diagnostics` uses it to check outbound, DNS and real traffic stage by stage.
+- `SpeedTester` runs `QuickScan` (parallel TCP reachability, no core) before the
+  per-server proxy measurement, because most entries in public lists are dead.

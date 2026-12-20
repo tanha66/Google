@@ -45,6 +45,7 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     val language by Store.language.collectAsState()
     val ipv6 by Store.ipv6.collectAsState()
     val lanDirect by Store.lanDirect.collectAsState()
+    val iranDirect by Store.iranDirect.collectAsState()
     val dnsThroughProxy by Store.dnsThroughProxy.collectAsState()
     val allowBypass by Store.allowBypass.collectAsState()
     val autoSelect by Store.autoSelect.collectAsState()
@@ -140,6 +141,11 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
         )
 
         SectionTitle(stringResource(R.string.settings_routing))
+        SwitchRow(
+            title = stringResource(R.string.settings_iran_direct),
+            checked = iranDirect,
+            onCheckedChange = { Store.setIranDirect(it) },
+        )
         SwitchRow(
             title = stringResource(R.string.settings_lan_direct),
             checked = lanDirect,

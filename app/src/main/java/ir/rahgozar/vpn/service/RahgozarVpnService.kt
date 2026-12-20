@@ -19,6 +19,7 @@ import ir.rahgozar.vpn.core.Core
 import ir.rahgozar.vpn.core.DefaultInterfaceMonitor
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.SpeedTester
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,6 +128,10 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
         scope.launch {
             try {
+                if (!SpeedTester.awaitIdle(TEST_WAIT_MS)) {
+                    fail(getString(R.string.servers_test_needs_disconnect))
+                    return@launch
+                }
                 Core.checkConfig(config)
                 val server = Libbox.newCommandServer(this@RahgozarVpnService, platform)
                     ?: throw IllegalStateException("core refused to create a command server")
@@ -402,6 +407,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         private const val HEALTH_TIMEOUT_MS = 6_000
         private const val HEALTH_FAILURES = 2
         private const val MAX_AUTO_SWITCHES = 8
+        private const val TEST_WAIT_MS = 15_000L
 
         const val ACTION_START = "ir.rahgozar.vpn.action.START"
         const val ACTION_STOP = "ir.rahgozar.vpn.action.STOP"

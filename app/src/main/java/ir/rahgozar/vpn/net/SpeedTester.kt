@@ -8,6 +8,7 @@ import ir.rahgozar.vpn.core.StubPlatform
 import ir.rahgozar.vpn.core.TestCommandHandler
 import ir.rahgozar.vpn.data.Profile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
@@ -60,6 +61,19 @@ object SpeedTester {
 
     fun cancel() {
         cancelled = true
+    }
+
+    /**
+     * The core is a process wide singleton, so the VPN cannot start while a
+     * measurement still owns it. Cancels the run and waits for it to unwind.
+     */
+    suspend fun awaitIdle(timeoutMs: Long): Boolean {
+        cancel()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (testing.value && System.currentTimeMillis() < deadline) {
+            delay(100)
+        }
+        return !testing.value
     }
 
     suspend fun testBatch(

@@ -71,8 +71,8 @@ object Probe {
             )
             raw.soTimeout = connectTimeoutMs
             val socket: Socket = if (target.secure) {
-                val ssl = SSLSocketFactory.getDefault()
-                    .createSocket(raw, target.host, target.port, true) as SSLSocket
+                val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+                val ssl = factory.createSocket(raw, target.host, target.port, true) as SSLSocket
                 ssl.soTimeout = connectTimeoutMs
                 ssl.startHandshake()
                 secure = ssl

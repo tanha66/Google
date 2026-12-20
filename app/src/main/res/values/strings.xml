@@ -108,4 +108,17 @@
     <string name="error_no_working_profile">No working server was found.</string>
     <string name="server_switched">Switched to “%1$s”</string>
     <string name="error_unsupported_link">Unsupported link: %1$s</string>
+    <string name="reason_no_traffic">no traffic</string>
+
+    <!-- Connection check -->
+    <string name="diag_title">Connection check</string>
+    <string name="diag_hint">Runs each stage in order: server port, core, proxy, DNS, real traffic. Connect first for the last four.</string>
+    <string name="diag_run">Run the check</string>
+    <string name="diag_running">Checking…</string>
+    <string name="diag_server">Server port</string>
+    <string name="diag_core">Core (SOCKS)</string>
+    <string name="diag_proxy">Proxy</string>
+    <string name="diag_dns">DNS</string>
+    <string name="diag_traffic">Real traffic</string>
+    <string name="diag_tunnel">Tunnel</string>
 </resources>

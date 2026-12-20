@@ -25,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +36,9 @@ import ir.rahgozar.vpn.BuildConfig
 import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.core.Core
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.Diagnostics
 import ir.rahgozar.vpn.service.TunnelState
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(onLanguageChanged: () -> Unit) {
@@ -50,6 +53,9 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
 
     var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
     var showLogs by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var stages by remember { mutableStateOf(emptyList<Diagnostics.Stage>()) }
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier
@@ -139,6 +145,43 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             checked = lanDirect,
             onCheckedChange = { Store.setLanDirect(it) },
         )
+
+        SectionTitle(stringResource(R.string.diag_title))
+        Text(
+            text = stringResource(R.string.diag_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = !checking,
+            onClick = {
+                checking = true
+                scope.launch {
+                    stages = Diagnostics.run(Store.selectedProfile())
+                    checking = false
+                }
+            },
+        ) {
+            Text(stringResource(if (checking) R.string.diag_running else R.string.diag_run))
+        }
+        for (stage in stages) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = (if (stage.ok) "\u2713  " else "\u2717  ") + stringResource(stage.titleRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (stage.ok) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+            )
+            Text(
+                text = stage.detail,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         SectionTitle(stringResource(R.string.settings_about))
         Text(

@@ -28,6 +28,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URL
 
 /**
@@ -43,6 +45,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     private lateinit var platform: AndroidPlatform
     private var commandServer: CommandServer? = null
     private var healthJob: Job? = null
+    private var verifyJob: Job? = null
 
     @Volatile
     private var busy = false
@@ -83,6 +86,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
     override fun onDestroy() {
         healthJob?.cancel()
+        verifyJob?.cancel()
         DefaultInterfaceMonitor.stop()
         val server = commandServer
         commandServer = null
@@ -112,8 +116,10 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             return
         }
 
+        val socksPort = freePort()
+        TunnelState.setSocksPort(socksPort)
         val config = try {
-            ConfigBuilder.build(profile.link, configOptions())
+            ConfigBuilder.build(profile.link, configOptions(socksPort))
         } catch (t: Throwable) {
             fail(getString(R.string.error_config, t.message ?: t.toString()))
             return
@@ -171,8 +177,12 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     private fun pickProfile(): Profile? {
         val selected = Store.selectedProfile()
         if (!Store.autoSelect.value) return selected
-        if (selected != null && !selected.dead) return selected
         val best = Store.bestProfile()
+        // An untested server is a lottery: when a measured one exists, use it.
+        val measured = best != null && best.id != selected?.id && best.testedAt > 0 && !best.dead
+        if (selected != null && !selected.dead && !(selected.testedAt == 0L && measured)) {
+            return selected
+        }
         if (best != null && best.id != selected?.id) {
             Store.setSelected(best)
             TunnelState.log("auto-selected ${best.name}")
@@ -189,11 +199,36 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         )
         consecutiveFailures = 0
         startHealthMonitor()
+        verifyTraffic(profile)
+    }
+
+    /**
+     * A tunnel can be up while the server behind it is dead. Check right after
+     * connecting instead of waiting for the first health tick, so a bad server
+     * is dropped within a couple of seconds.
+     */
+    private fun verifyTraffic(profile: Profile) {
+        verifyJob?.cancel()
+        verifyJob = scope.launch {
+            delay(FIRST_PROBE_DELAY_MS)
+            if (commandServer == null || currentProfileId != profile.id) return@launch
+            if (probeTunnel(fast = true)) {
+                TunnelState.log("traffic check passed")
+                return@launch
+            }
+            TunnelState.log("no traffic through ${profile.name}")
+            if (!Store.autoSelect.value) {
+                TunnelState.log("automatic switching is off, keeping this server")
+                return@launch
+            }
+            switchToNext(profile, getString(R.string.reason_no_traffic))
+        }
     }
 
     private fun stopTunnel() {
         healthJob?.cancel()
         healthJob = null
+        verifyJob?.cancel()
         TunnelState.setStatus(TunnelState.Status.STOPPING)
         val server = commandServer
         commandServer = null
@@ -206,6 +241,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         TunnelState.setStatus(TunnelState.Status.STOPPED)
         TunnelState.log("tunnel stopped")
+        TunnelState.setSocksPort(0)
         currentProfileId = null
         stopSelf()
     }
@@ -213,6 +249,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     private fun fail(message: String) {
         healthJob?.cancel()
         healthJob = null
+        verifyJob?.cancel()
         TunnelState.log(message)
         TunnelState.setStatus(TunnelState.Status.ERROR, message)
         DefaultInterfaceMonitor.stop()
@@ -221,6 +258,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         commandServer = null
         if (server != null) runCatching { server.close() }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        TunnelState.setSocksPort(0)
         busy = false
         currentProfileId = null
         stopSelf()
@@ -238,12 +276,18 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         }
     }
 
-    private fun configOptions() = ConfigBuilder.Options(
+    private fun configOptions(socksPort: Int) = ConfigBuilder.Options(
         ipv6 = Store.ipv6.value,
         dnsThroughProxy = Store.dnsThroughProxy.value,
         lanDirect = Store.lanDirect.value,
         dnsServer = Store.dnsServer.value,
+        socksPort = socksPort,
     )
+
+    /** A loopback port the core can listen on for the connection check. */
+    private fun freePort(): Int = runCatching {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    }.getOrDefault(0)
 
     // --------------------------------------------------------- failover
 
@@ -291,7 +335,9 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
         scope.launch {
             try {
-                val config = ConfigBuilder.build(next.link, configOptions())
+                val port = freePort()
+                TunnelState.setSocksPort(port)
+                val config = ConfigBuilder.build(next.link, configOptions(port))
                 server.startOrReloadService(config, OverrideOptions())
                 onConnected(next)
             } catch (t: Throwable) {
@@ -315,7 +361,9 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         consecutiveFailures = 0
         scope.launch {
             try {
-                val config = ConfigBuilder.build(profile.link, configOptions())
+                val port = freePort()
+                TunnelState.setSocksPort(port)
+                val config = ConfigBuilder.build(profile.link, configOptions(port))
                 commandServer?.startOrReloadService(config, OverrideOptions())
                 onConnected(profile)
             } catch (t: Throwable) {
@@ -357,16 +405,19 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
      * through the tun device and the proxy, exactly like app traffic. Several
      * targets are tried because some of them are filtered on some networks.
      */
-    private fun probeTunnel(): Boolean {
-        for (url in HEALTH_URLS) {
+    private fun probeTunnel(fast: Boolean = false): Boolean {
+        val targets = if (fast) HEALTH_URLS.take(1) else HEALTH_URLS
+        val timeout = if (fast) FAST_PROBE_TIMEOUT_MS else HEALTH_TIMEOUT_MS
+        for (url in targets) {
             try {
                 val connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = HEALTH_TIMEOUT_MS
-                connection.readTimeout = HEALTH_TIMEOUT_MS
+                connection.connectTimeout = timeout
+                connection.readTimeout = timeout
                 connection.instanceFollowRedirects = false
                 connection.requestMethod = "GET"
                 connection.setRequestProperty("User-Agent", "Rahgozar/1.0")
                 connection.setRequestProperty("Cache-Control", "no-cache")
+                connection.setRequestProperty("Connection", "close")
                 val code = connection.responseCode
                 connection.disconnect()
                 if (code in 200..399) return true
@@ -420,10 +471,12 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     companion object {
         private const val TAG = "RahgozarVpn"
 
-        private const val HEALTH_INTERVAL_MS = 15_000L
+        private const val HEALTH_INTERVAL_MS = 10_000L
         private const val HEALTH_TIMEOUT_MS = 5_000
+        private const val FAST_PROBE_TIMEOUT_MS = 3_500
+        private const val FIRST_PROBE_DELAY_MS = 1_200L
         private const val HEALTH_FAILURES = 2
-        private const val MAX_AUTO_SWITCHES = 8
+        private const val MAX_AUTO_SWITCHES = 24
         private const val TEST_WAIT_MS = 12_000L
 
         /**

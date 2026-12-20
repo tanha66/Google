@@ -28,6 +28,8 @@ object ConfigBuilder {
         val dnsThroughProxy: Boolean,
         val lanDirect: Boolean,
         val dnsServer: String,
+        /** Local SOCKS inbound for the in-app connection check; 0 disables it. */
+        val socksPort: Int = 0,
     )
 
     private class DnsTarget(
@@ -142,20 +144,30 @@ object ConfigBuilder {
                 ipv4Only = !options.ipv6,
             ),
         )
-        config.put(
-            "inbounds",
-            JSONArray().put(
-                JSONObject().apply {
-                    put("type", "tun")
-                    put("tag", "tun-in")
-                    put("address", address)
-                    put("mtu", TunSpec.MTU)
-                    put("auto_route", true)
-                    put("strict_route", false)
-                    put("stack", "mixed")
-                },
-            ),
+        val inbounds = JSONArray().put(
+            JSONObject().apply {
+                put("type", "tun")
+                put("tag", "tun-in")
+                put("address", address)
+                put("mtu", TunSpec.MTU)
+                put("auto_route", true)
+                put("strict_route", false)
+                put("stack", "mixed")
+            },
         )
+        if (options.socksPort > 0) {
+            // Loopback only: it lets the app test the running tunnel stage by
+            // stage without guessing from the outside.
+            inbounds.put(
+                JSONObject().apply {
+                    put("type", "socks")
+                    put("tag", "socks-in")
+                    put("listen", "127.0.0.1")
+                    put("listen_port", options.socksPort)
+                },
+            )
+        }
+        config.put("inbounds", inbounds)
         config.put("outbounds", outbounds)
         config.put(
             "route",

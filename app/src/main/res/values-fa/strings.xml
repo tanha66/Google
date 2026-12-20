@@ -101,4 +101,17 @@
     <string name="error_no_working_profile">هیچ سرور سالمی پیدا نشد.</string>
     <string name="server_switched">به «%1$s» تغییر کرد</string>
     <string name="error_unsupported_link">لینک پشتیبانی نمی‌شود: %1$s</string>
+    <string name="reason_no_traffic">ترافیک رد نمی‌شود</string>
+
+    <!-- بررسی اتصال -->
+    <string name="diag_title">بررسی اتصال</string>
+    <string name="diag_hint">هر مرحله را به‌ترتیب تست می‌کند: پورت سرور، هسته، پروکسی، DNS و ترافیک واقعی. برای چهار مرحلهٔ آخر اول وصل شو.</string>
+    <string name="diag_run">اجرای بررسی</string>
+    <string name="diag_running">در حال بررسی…</string>
+    <string name="diag_server">پورت سرور</string>
+    <string name="diag_core">هسته (SOCKS)</string>
+    <string name="diag_proxy">پروکسی</string>
+    <string name="diag_dns">DNS</string>
+    <string name="diag_traffic">ترافیک واقعی</string>
+    <string name="diag_tunnel">تونل</string>
 </resources>

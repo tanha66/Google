@@ -25,6 +25,14 @@ object TunnelState {
     private val _logs = MutableStateFlow<List<String>>(emptyList())
     val logs = _logs.asStateFlow()
 
+    /** Loopback SOCKS port of the running tunnel, 0 when it is not up. */
+    private val _socksPort = MutableStateFlow(0)
+    val socksPort = _socksPort.asStateFlow()
+
+    fun setSocksPort(port: Int) {
+        _socksPort.value = port
+    }
+
     fun setStatus(value: Status, message: String? = null) {
         _status.value = value
         _message.value = message

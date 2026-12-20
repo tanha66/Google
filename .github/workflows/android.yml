@@ -165,7 +165,7 @@ jobs:
           files: |
             dist/*.apk
             dist/SHA256SUMS.txt
-          prerelease: true
+          prerelease: false
           fail_on_unmatched_files: true
           body: |
             Debug-signed builds of Rahgozar, one APK per CPU architecture.

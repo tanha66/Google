@@ -153,3 +153,27 @@ first, then speed, then latency).
 * `switchToNext()` marks the old server dead, applies the next configuration through
   `startOrReloadService` (the tun stays up, so browsing survives) and restarts the core when
   the reload itself fails; the number of consecutive automatic switches is capped.
+
+## Sources, mirrors and country grouping
+
+Public lists are often served from `raw.githubusercontent.com`, which is reset mid transfer on
+filtered networks, and some repositories get removed (barry-far/V2ray-Configs was blocked and
+re-created as barry-far/V2ray-Config). `SubscriptionFetcher` therefore
+
+* expands a github raw URL into mirrors (jsDelivr, gitmirror, githack, ghproxy) and keeps the
+  first one that answers,
+* reads the body in 192 KiB ranges with up to four retries per range when a plain GET is cut
+  off, so a 5 MB list still arrives over a flaky link,
+* caps a body at 12 MiB and re-uses the same code for user supplied subscriptions.
+
+`SubscriptionRepository` de-duplicates by `protocol|server|port` (the lists overlap heavily),
+keeps the measured latency/speed of servers it has seen before, and caps the result to 4000
+profiles with at most 60 per country so the JSON stays small enough for a phone. Profiles are
+persisted in `files/profiles.json` through a single threaded writer; settings stay in
+SharedPreferences. `Store.migrateSources()` replaces the built-in source list of old installs
+while keeping sources the user added.
+
+`data/Countries.kt` recovers the country from the free text name of a share link: a flag emoji
+(two regional indicators), an ISO prefix (`DE-1.2.3.4`, `[NL]`), or a well known country name
+or city. `ServersScreen` groups by that code, sorts countries by "has a measured working
+server" then by speed, and a tap runs the speed test for that country when it has no data yet.

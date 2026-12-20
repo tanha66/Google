@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
  * Very small persistence layer: SharedPreferences + observable state.
@@ -26,8 +28,19 @@ object Store {
     private const val KEY_SOURCES_INITIALIZED = "sources_initialized"
     private const val KEY_AUTO_SELECT = "auto_select"
     private const val KEY_AUTO_TEST = "auto_test"
+    private const val KEY_SOURCES_VERSION = "sources_version"
+    private const val PROFILES_FILE = "profiles.json"
+
+    /** Bumped when the built-in source list changes; user sources are kept. */
+    private const val SOURCES_VERSION = 2
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var dir: File
+
+    private val disk = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var pendingWrite = false
 
     val profiles = MutableStateFlow<List<Profile>>(emptyList())
     val sources = MutableStateFlow<List<Source>>(emptyList())
@@ -48,7 +61,9 @@ object Store {
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val app = context.applicationContext
+        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        dir = app.filesDir
 
         language.value = prefs.getString(KEY_LANGUAGE, "system") ?: "system"
         ipv6.value = prefs.getBoolean(KEY_IPV6, true)
@@ -59,7 +74,7 @@ object Store {
         autoSelect.value = prefs.getBoolean(KEY_AUTO_SELECT, true)
         autoTest.value = prefs.getBoolean(KEY_AUTO_TEST, true)
 
-        profiles.value = readProfiles(prefs.getString(KEY_PROFILES, null))
+        profiles.value = readProfiles()
         val storedSources = readSources(prefs.getString(KEY_SOURCES, null))
         if (!prefs.getBoolean(KEY_SOURCES_INITIALIZED, false)) {
             // First launch: seed a few public GitHub lists the user can remove.
@@ -68,6 +83,7 @@ object Store {
             persistSources()
         } else {
             sources.value = storedSources
+            migrateSources()
         }
         val storedSelected = prefs.getString(KEY_SELECTED, null)
         selectedId.value = storedSelected?.takeIf { id -> profiles.value.any { it.id == id } }
@@ -91,10 +107,9 @@ object Store {
         val values = deduped.values.toList()
         profiles.value = values
         val selected = selectedId.value
-        if (selected == null || values.none { it.id == selected }) {
-            val first = values.firstOrNull()
-            selectedId.value = first?.id
-            prefs.edit().putString(KEY_SELECTED, first?.id).apply()
+        if (selected != null && values.none { it.id == selected }) {
+            selectedId.value = null
+            prefs.edit().remove(KEY_SELECTED).apply()
         }
         persistProfiles()
     }
@@ -156,9 +171,15 @@ object Store {
     }
 
     private fun persistProfiles() {
-        val array = JSONArray()
-        for (profile in profiles.value) array.put(profile.toJson())
-        prefs.edit().putString(KEY_PROFILES, array.toString()).apply()
+        pendingWrite = true
+        disk.execute {
+            if (!pendingWrite) return@execute
+            pendingWrite = false
+            val array = JSONArray()
+            for (profile in profiles.value) array.put(profile.toJson())
+            runCatching { File(dir, PROFILES_FILE).writeText(array.toString()) }
+            prefs.edit().remove(KEY_PROFILES).apply()
+        }
     }
 
     // ---- sources ---------------------------------------------------------
@@ -193,7 +214,14 @@ object Store {
         prefs.edit().putString(KEY_SOURCES, array.toString()).apply()
     }
 
-    private fun readProfiles(raw: String?): List<Profile> {
+    private fun readProfiles(): List<Profile> {
+        val file = File(dir, PROFILES_FILE)
+        val raw = if (file.exists()) {
+            runCatching { file.readText() }.getOrNull()
+        } else {
+            // migrate the lists written by older versions into the file
+            prefs.getString(KEY_PROFILES, null)
+        }
         if (raw.isNullOrBlank()) return emptyList()
         return try {
             val array = JSONArray(raw)
@@ -219,9 +247,15 @@ object Store {
 
     private fun defaultSources(): List<Source> = listOf(
         Source(
+            id = "raydikal",
+            name = "TOP 100 tested (0xRadikal)",
+            url = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt",
+            enabled = true,
+        ),
+        Source(
             id = "barry-far",
-            name = "V2ray-Configs (barry-far)",
-            url = "https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/All_Configs_Sub.txt",
+            name = "V2ray-Config (barry-far)",
+            url = "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
             enabled = true,
         ),
         Source(
@@ -231,12 +265,32 @@ object Store {
             enabled = true,
         ),
         Source(
-            id = "epodonios",
-            name = "v2ray-configs (Epodonios)",
-            url = "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/All_Configs_Sub.txt",
+            id = "solispirit",
+            name = "v2ray-configs (SoliSpirit)",
+            url = "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/all_configs.txt",
+            enabled = true,
+        ),
+        Source(
+            id = "aliilapro",
+            name = "v2rayNG-Config (ALIILAPRO)",
+            url = "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt",
             enabled = false,
         ),
     )
+
+    /**
+     * Installs that were seeded with the old (dead) URLs get the new list while
+     * keeping every source the user added themself.
+     */
+    private fun migrateSources() {
+        val version = prefs.getInt(KEY_SOURCES_VERSION, 1)
+        if (version >= SOURCES_VERSION) return
+        val legacyIds = setOf("barry-far", "mahdibland", "epodonios", "raydikal", "solispirit", "aliilapro")
+        val custom = sources.value.filterNot { it.id in legacyIds }
+        sources.value = defaultSources() + custom
+        prefs.edit().putInt(KEY_SOURCES_VERSION, SOURCES_VERSION).apply()
+        persistSources()
+    }
 
     // ---- settings --------------------------------------------------------
 

@@ -1,10 +1,13 @@
 package ir.rahgozar.vpn.ui
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,8 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ir.rahgozar.vpn.R
+import ir.rahgozar.vpn.data.Countries
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
 import ir.rahgozar.vpn.net.SpeedTester
@@ -54,9 +63,10 @@ import java.util.Locale
 
 private const val TEST_BATCH = 30
 private const val AUTO_TEST_BATCH = 15
+private const val COUNTRY_TEST_BATCH = 8
 
 @Composable
-fun ServersScreen() {
+fun ServersScreen(onConnect: () -> Unit) {
     val profiles by Store.profiles.collectAsState()
     val selectedId by Store.selectedId.collectAsState()
     val refreshing by Store.refreshing.collectAsState()
@@ -68,15 +78,41 @@ fun ServersScreen() {
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val language by Store.language.collectAsState()
+    val persian = remember(language) {
+        when (language) {
+            "fa" -> true
+            "en" -> false
+            else -> Locale.getDefault().language == "fa"
+        }
+    }
+
     var filter by remember { mutableStateOf("") }
     var healthyOnly by remember { mutableStateOf(false) }
+    var showList by remember { mutableStateOf(false) }
+
+    val connected = status == TunnelState.Status.CONNECTED || status == TunnelState.Status.CONNECTING
+
+    // One pass over the list keeps the grid cheap to recompose.
+    val groups = remember(profiles) {
+        val buckets = LinkedHashMap<String, MutableList<Profile>>()
+        for (profile in profiles) {
+            val iso = Countries.isoOf(profile.name)
+            buckets.getOrPut(iso) { ArrayList() }.add(profile)
+        }
+        buckets.map { (iso, list) ->
+            val ordered = Store.rankedProfiles(list)
+            val bestWorking = ordered.firstOrNull { it.tested && !it.dead }
+            CountryGroup(iso, list, bestWorking, ordered.firstOrNull())
+        }.sortedWith(
+            compareByDescending<CountryGroup> { it.bestWorking != null }
+                .thenByDescending { it.bestWorking?.speedKbps ?: -1 }
+                .thenByDescending { it.profiles.size },
+        )
+    }
 
     val visible = remember(profiles, filter, healthyOnly) {
-        val base = if (healthyOnly) {
-            profiles.filter { !it.dead && it.tested }
-        } else {
-            profiles
-        }
+        val base = if (healthyOnly) profiles.filter { !it.dead && it.tested } else profiles
         val matching = if (filter.isBlank()) {
             base
         } else {
@@ -89,35 +125,85 @@ fun ServersScreen() {
         Store.rankedProfiles(matching)
     }
 
-    val connected = status == TunnelState.Status.CONNECTED || status == TunnelState.Status.CONNECTING
+    fun recordOutcome(profile: Profile, outcome: SpeedTester.Outcome) {
+        Store.updateProfile(
+            profile.copy(
+                latencyMs = outcome.latencyMs,
+                speedKbps = outcome.speedKbps,
+                dead = !outcome.ok,
+                testedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
 
-    fun runTests(limit: Int) {
-        if (testing) {
-            SpeedTester.cancel()
+    fun runTests(targets: List<Profile>, onFinished: () -> Unit = {}) {
+        if (connected) {
+            Store.showMessage(context.getString(R.string.servers_test_needs_disconnect))
+            return
+        }
+        if (targets.isEmpty()) {
+            Store.showMessage(context.getString(R.string.servers_empty))
+            return
+        }
+        SpeedTester.start(
+            targets = targets,
+            onResult = { profile, outcome -> recordOutcome(profile, outcome) },
+            onFinished = {
+                onFinished()
+                Store.showMessage(context.getString(R.string.servers_test_done, targets.size))
+            },
+        )
+    }
+
+    fun connectCountry(group: CountryGroup) {
+        val working = group.bestWorking
+        if (working != null && !working.dead) {
+            Store.setSelected(working)
+            if (status == TunnelState.Status.CONNECTED) {
+                RahgozarVpnService.reload(context)
+            } else if (connected) {
+                // still connecting, nothing to do
+            } else {
+                onConnect()
+            }
             return
         }
         if (connected) {
             Store.showMessage(context.getString(R.string.servers_test_needs_disconnect))
             return
         }
-        val candidates = Store.testCandidates(limit)
+        // nothing measured for this country yet: measure a few candidates first
+        val candidates = Store.rankedProfiles(group.profiles).take(COUNTRY_TEST_BATCH)
         if (candidates.isEmpty()) {
             Store.showMessage(context.getString(R.string.servers_empty))
             return
         }
-        scope.launch {
-            SpeedTester.testBatch(candidates) { profile, outcome ->
-                Store.updateProfile(
-                    profile.copy(
-                        latencyMs = outcome.latencyMs,
-                        speedKbps = outcome.speedKbps,
-                        dead = !outcome.ok,
-                        testedAt = System.currentTimeMillis(),
-                    ),
-                )
-            }
-            Store.showMessage(context.getString(R.string.servers_test_done, candidates.size))
-        }
+        Store.showMessage(
+            context.getString(
+                R.string.servers_testing_country,
+                Countries.name(group.iso, persian),
+            ),
+        )
+        SpeedTester.start(
+            targets = candidates,
+            onResult = { profile, outcome -> recordOutcome(profile, outcome) },
+            onFinished = {
+                val best = Store.rankedProfiles(
+                    Store.profiles.value.filter { Countries.isoOf(it.name) == group.iso },
+                ).firstOrNull { it.tested && !it.dead }
+                if (best != null) {
+                    Store.setSelected(best)
+                    Handler(Looper.getMainLooper()).post { onConnect() }
+                } else {
+                    Store.showMessage(
+                        context.getString(
+                            R.string.servers_no_country_server,
+                            Countries.name(group.iso, persian),
+                        ),
+                    )
+                }
+            },
+        )
     }
 
     Column(
@@ -142,7 +228,7 @@ fun ServersScreen() {
                         val count = SubscriptionRepository.updateAll()
                         Store.showMessage(context.getString(R.string.servers_count, count))
                         if (autoTest && count > 0) {
-                            runTests(AUTO_TEST_BATCH)
+                            runTests(Store.testCandidates(AUTO_TEST_BATCH))
                         }
                     }
                 },
@@ -159,14 +245,20 @@ fun ServersScreen() {
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(
-                onClick = { runTests(TEST_BATCH) },
+                onClick = {
+                    if (testing) {
+                        SpeedTester.cancel()
+                    } else {
+                        runTests(Store.testCandidates(TEST_BATCH))
+                    }
+                },
                 shape = RoundedCornerShape(14.dp),
             ) {
-                if (testing) {
-                    Text(stringResource(R.string.servers_test_stop))
-                } else {
-                    Text(stringResource(R.string.servers_test))
-                }
+                Text(
+                    stringResource(
+                        if (testing) R.string.servers_test_stop else R.string.servers_test,
+                    ),
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -182,7 +274,7 @@ fun ServersScreen() {
                     )
                 } else {
                     Text(
-                        text = stringResource(R.string.servers_count, visible.size),
+                        text = stringResource(R.string.servers_count, profiles.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -200,16 +292,36 @@ fun ServersScreen() {
             )
             Switch(checked = healthyOnly, onCheckedChange = { healthyOnly = it })
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(
+                    if (showList) R.string.servers_show_countries else R.string.servers_show_list,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { showList = !showList },
+            )
+            Text(
+                text = stringResource(R.string.servers_connect_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         Spacer(Modifier.height(8.dp))
 
-        if (visible.isEmpty()) {
+        if (profiles.isEmpty()) {
             Text(
                 text = stringResource(R.string.servers_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        } else {
+            return@Column
+        }
+
+        if (showList) {
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -224,11 +336,105 @@ fun ServersScreen() {
                             Store.setSelected(profile)
                             if (status == TunnelState.Status.CONNECTED) {
                                 RahgozarVpnService.reload(context)
+                            } else if (!connected) {
+                                onConnect()
                             }
                         },
                     )
                 }
             }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(items = groups, key = { it.iso }) { group ->
+                    CountryCard(
+                        group = group,
+                        persian = persian,
+                        selected = group.profiles.any { it.id == selectedId },
+                        onClick = { connectCountry(group) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private class CountryGroup(
+    val iso: String,
+    val profiles: List<Profile>,
+    val bestWorking: Profile?,
+    val bestAny: Profile?,
+)
+
+@Composable
+private fun CountryCard(
+    group: CountryGroup,
+    persian: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val detail = when {
+        group.bestWorking != null -> {
+            val working = group.bestWorking
+            val latency = stringResource(R.string.servers_latency, working.latencyMs)
+            if (working.speedKbps > 0) "$latency · ${speedText(working.speedKbps)}" else latency
+        }
+
+        group.profiles.any { it.tested } -> stringResource(R.string.servers_dead)
+        else -> stringResource(R.string.servers_untested)
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text = Countries.flag(group.iso), fontSize = 30.sp)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = Countries.name(group.iso, persian),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.servers_country_count, group.profiles.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.labelSmall,
+                color = when {
+                    group.bestWorking != null -> MaterialTheme.colorScheme.primary
+                    group.profiles.any { it.tested } -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+            )
         }
     }
 }
@@ -260,6 +466,11 @@ private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text(
+                text = Countries.flag(Countries.isoOf(profile.name)),
+                fontSize = 20.sp,
+            )
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = profile.name,

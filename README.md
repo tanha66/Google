@@ -5,10 +5,15 @@
 یک کلاینت VPN اندرویدی متن‌باز که کانفیگ‌های خود را **مستقیم از گیت‌هاب** می‌خواند و ترافیک
 دستگاه را از طریق هستهٔ [sing-box](https://github.com/SagerNet/sing-box) عبور می‌دهد.
 
-- پروتکل‌ها: `VLESS` (با Reality و Vision)، `VMess`، `Trojan`، `Shadowsocks`، `Hysteria2`، `TUIC`
 - منابع: فایل خام گیت‌هاب، صفحهٔ مخزن (`github.com/user/repo`)، لینک سابسکریپشن معمولی و Base64
 - رابط کاربری دوزبانه (فارسی/انگلیسی) و راست‌به‌چپ
 - DNS از داخل تونل هدایت و hijack می‌شود (بدون نشتی)
+- **انتخاب بر اساس کشور**: سرورها بر اساس پرچم/کد کشور گروه‌بندی می‌شوند؛ روی پرچم
+  بزن، برنامه خودش بهترین سرور آن کشور را انتخاب و وصل می‌کند
+- **منابع مقاوم**: دانلود با چند آینهٔ جایگزین (jsDelivr، gitmirror، githack، ghproxy) و
+  دانلود تکه‌تکه با تلاش مجدد، برای شبکه‌هایی که اتصال طولانی را قطع می‌کنند
+- **پروتکل‌ها**: `VLESS`/Reality، `VMess`، `Trojan`، `Shadowsocks` (و ۲۰۲۲)، `Hysteria2`،
+  `Hysteria`، `TUIC`، `AnyTLS`
 - **تست سرعت داخل برنامه**: هر کانفیگ واقعاً از طریق پروکسی خودش آزمایش می‌شود
   (تأخیر + سرعت دانلود) و فقط سرورهای سالم و سریع در صدر فهرست می‌آیند
 - **اتصال هوشمند**: اگر سروری انتخاب نکرده باشید برنامه خودش بهترین سرور تست‌شده را
@@ -89,9 +94,14 @@ GPL-3.0 است. فایل [`LICENSE`](LICENSE) را ببینید.
 An open-source Android VPN client that reads its configuration **straight from GitHub** and
 tunnels traffic through the [sing-box](https://github.com/SagerNet/sing-box) core.
 
-- Protocols: VLESS (Reality/Vision), VMess, Trojan, Shadowsocks, Hysteria2, TUIC
 - Sources: raw GitHub files, repository pages (`github.com/user/repo`), plain and
   base64 subscription links
+- Country view: servers are grouped by flag/ISO code, tapping a flag connects to the best
+  server of that country
+- Resilient downloading: mirror fallbacks (jsDelivr, gitmirror, githack, ghproxy) and ranged
+  retries for networks that cut long connections
+- Protocols: VLESS/Reality, VMess, Trojan, Shadowsocks (incl. 2022), Hysteria2, Hysteria,
+  TUIC and AnyTLS
 - Built-in speed tester: every configuration is measured for real through its own proxy
   (latency and download rate), so only working, fast servers float to the top
 - Smart connect: with nothing selected the app uses the best measured server, and when the
@@ -116,6 +126,12 @@ Requires Go 1.26+, JDK 17, Android SDK and NDK r28. `SING_BOX_VERSION` (default 
 and `GOMOBILE_VERSION` (default `v0.1.13`) are configurable.
 
 ## How it works
+
+Open the **Servers** tab: the servers are grouped by country flags. Tap a flag and the app
+either connects to the best server already measured for that country, or measures a few of
+its servers first and then connects. "Speed test" measures the whole list, "Show the full
+list" reveals the individual servers.
+
 
 1. `LinkParser` turns a share link into a sing-box outbound.
 2. `ConfigBuilder` wraps it in a full configuration: tun inbound, DNS hijacked from the

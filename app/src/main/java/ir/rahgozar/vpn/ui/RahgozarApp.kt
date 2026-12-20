@@ -24,9 +24,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.SubscriptionRepository
 import ir.rahgozar.vpn.service.TunnelState
 
 @Composable
@@ -39,6 +41,18 @@ fun RahgozarApp(
     val status by TunnelState.status.collectAsState()
     val notice by Store.lastMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        // A fresh install has no servers yet: pull the built-in lists once.
+        if (Store.profiles.value.isEmpty() && Store.sources.value.any { it.enabled }) {
+            val count = SubscriptionRepository.updateAll()
+            if (count > 0) {
+                Store.showMessage(context.getString(R.string.servers_count, count))
+            }
+        }
+    }
 
     LaunchedEffect(notice) {
         if (!notice.isNullOrBlank()) {
@@ -86,7 +100,7 @@ fun RahgozarApp(
         ) {
             when (tab) {
                 0 -> HomeScreen(status = status, onConnect = onConnect, onDisconnect = onDisconnect)
-                1 -> ServersScreen()
+                1 -> ServersScreen(onConnect = onConnect)
                 2 -> SourcesScreen()
                 else -> SettingsScreen(onLanguageChanged = onLanguageChanged)
             }

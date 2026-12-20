@@ -7,8 +7,11 @@ import ir.rahgozar.vpn.config.ConfigBuilder
 import ir.rahgozar.vpn.core.StubPlatform
 import ir.rahgozar.vpn.core.TestCommandHandler
 import ir.rahgozar.vpn.data.Profile
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
@@ -31,15 +34,24 @@ object SpeedTester {
     private const val SPEED_BYTES = 1_200_000
     private const val SPEED_BUDGET_MS = 3000L
 
+    /**
+     * Ordered by how reachable they are from the networks this app is meant
+     * for: Cloudflare is throttled or blocked in some of them, so it is only a
+     * last resort for the latency probe.
+     */
     private val latencyTargets = listOf(
-        "http://cp.cloudflare.com/generate_204",
         "http://www.gstatic.com/generate_204",
         "http://connectivitycheck.gstatic.com/generate_204",
+        "http://www.google.com/generate_204",
+        "http://detectportal.firefox.com/success.txt",
+        "http://cp.cloudflare.com/generate_204",
     )
 
     private val speedTargets = listOf(
+        "http://cachefly.cachefly.net/1mb.test",
+        "http://ipv4.download.thinkbroadband.com/1MB.zip",
+        "http://proof.ovh.net/files/1Mb.dat",
         "https://speed.cloudflare.com/__down?bytes=1500000",
-        "https://cachefly.cachefly.net/1mb.test",
     )
 
     val testing = MutableStateFlow(false)
@@ -51,6 +63,25 @@ object SpeedTester {
 
     private val platform by lazy { StubPlatform() }
     private val runLock = Any()
+
+    /** The run must outlive the screen that started it. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Runs in the background and reports every finished profile. Safe to call
+     * while the user navigates; a second call while running is ignored.
+     */
+    fun start(
+        targets: List<Profile>,
+        onResult: (Profile, Outcome) -> Unit,
+        onFinished: (Int) -> Unit = {},
+    ) {
+        if (testing.value || targets.isEmpty()) return
+        scope.launch {
+            testBatch(targets, onResult)
+            onFinished(targets.size)
+        }
+    }
 
     class Outcome(
         val latencyMs: Int,

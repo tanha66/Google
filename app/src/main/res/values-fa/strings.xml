@@ -31,6 +31,12 @@
     <string name="servers_test_progress">%1$d از %2$d</string>
     <string name="servers_test_needs_disconnect">برای تست، اول اتصال را قطع کن؛ تستر به هسته نیاز دارد.</string>
     <string name="servers_test_done">%1$d سرور تست شد</string>
+    <string name="servers_show_list">نمایش لیست کامل</string>
+    <string name="servers_show_countries">نمایش کشورها</string>
+    <string name="servers_connect_hint">برای اتصال روی پرچم بزن</string>
+    <string name="servers_country_count">%1$d سرور</string>
+    <string name="servers_testing_country">در حال تست سرورهای %1$s…</string>
+    <string name="servers_no_country_server">برای %1$s سرور سالمی پیدا نشد</string>
     <string name="servers_healthy_only">فقط سرورهای سالم</string>
     <string name="servers_dead">ناموفق</string>
     <string name="servers_untested">هنوز تست نشده</string>

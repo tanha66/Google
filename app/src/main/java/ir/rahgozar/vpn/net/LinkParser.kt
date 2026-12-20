@@ -27,6 +27,8 @@ object LinkParser {
                 "ss" -> parseShadowsocks(trimmed, source, index)
                 "hysteria2", "hy2" -> parseHysteria2(trimmed, source, index)
                 "tuic" -> parseTuic(trimmed, source, index)
+                "anytls" -> parseAnyTls(trimmed, source, index)
+                "hysteria", "hy" -> parseHysteria(trimmed, source, index)
                 else -> null
             }
         } catch (t: Throwable) {
@@ -154,7 +156,12 @@ object LinkParser {
         if (core.contains('@')) {
             userInfo = core.substringBeforeLast('@')
             hostPort = core.substringAfterLast('@')
-            userInfo = decodeBase64(userInfo) ?: decode(userInfo)
+            val decoded = decodeBase64(userInfo)
+            userInfo = if (decoded != null && looksLikeSsCredentials(decoded)) {
+                decoded
+            } else {
+                decode(userInfo)
+            }
         } else {
             val decoded = decodeBase64(core) ?: return null
             if (!decoded.contains('@')) return null
@@ -261,6 +268,62 @@ object LinkParser {
             put("tls", tlsObject)
         }
         return parsed(raw, source, index, "TUIC", parts, outbound)
+    }
+
+    // -------------------------------------------------------------- anytls
+
+    private fun parseAnyTls(raw: String, source: String, index: Int): Parsed? {
+        val parts = split(raw, 443) ?: return null
+        val password = parts.userInfo.substringAfterLast(':', parts.userInfo)
+        if (password.isEmpty()) return null
+        val outbound = JSONObject().apply {
+            put("type", "anytls")
+            put("tag", TAG_PROXY)
+            put("server", parts.host)
+            put("server_port", parts.port)
+            put("password", password)
+            put("tls", tls(parts.params, parts.host, forceEnabled = true))
+        }
+        return parsed(raw, source, index, "AnyTLS", parts, outbound)
+    }
+
+    // ------------------------------------------------------------ hysteria 1
+
+    private fun parseHysteria(raw: String, source: String, index: Int): Parsed? {
+        val parts = split(raw, 443) ?: return null
+        val params = parts.params
+        val outbound = JSONObject().apply {
+            put("type", "hysteria")
+            put("tag", TAG_PROXY)
+            put("server", parts.host)
+            put("server_port", parts.port)
+
+            val auth = params["auth"] ?: params["auth_str"] ?: params["authstr"]
+            if (!auth.isNullOrEmpty()) {
+                put("auth_str", auth)
+            } else if (parts.userInfo.isNotEmpty()) {
+                put("auth_str", parts.userInfo)
+            }
+            val authBase64 = params["authbase64"] ?: params["auth_base64"]
+            if (!authBase64.isNullOrEmpty()) put("auth", authBase64)
+
+            (params["upmbps"] ?: params["up"] ?: params["up_mbps"])?.toIntOrNull()?.let {
+                if (it > 0) put("up_mbps", it)
+            }
+            (params["downmbps"] ?: params["down"] ?: params["down_mbps"])?.toIntOrNull()?.let {
+                if (it > 0) put("down_mbps", it)
+            }
+            val obfs = params["obfs"]
+            if (!obfs.isNullOrEmpty() && !obfs.equals("none", ignoreCase = true)) {
+                val obfsPassword = params["obfsparam"] ?: params["obfs-password"] ?: ""
+                put("obfs", obfsPassword.ifEmpty { obfs })
+            }
+
+            val paramsWithAlpn = HashMap(params)
+            if (paramsWithAlpn["alpn"].isNullOrEmpty()) paramsWithAlpn["alpn"] = "hysteria"
+            put("tls", tls(paramsWithAlpn, parts.host, forceEnabled = true))
+        }
+        return parsed(raw, source, index, "Hysteria", parts, outbound)
     }
 
     // ------------------------------------------------------------- helpers
@@ -408,6 +471,13 @@ object LinkParser {
 
             else -> null
         }
+    }
+
+    private fun looksLikeSsCredentials(value: String): Boolean {
+        if (!value.contains(':')) return false
+        val method = value.substringBefore(':')
+        return method.isNotEmpty() &&
+            method.all { it.isLetterOrDigit() || it == '-' || it == '_' }
     }
 
     private fun decode(value: String): String = try {

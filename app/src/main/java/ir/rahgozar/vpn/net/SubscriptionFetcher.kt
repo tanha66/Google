@@ -2,18 +2,37 @@ package ir.rahgozar.vpn.net
 
 import android.util.Base64
 import org.json.JSONArray
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Downloads configuration lists. Works with raw GitHub files, GitHub web links
- * (they are rewritten to the API), repository pages, and plain subscriptions.
+ * Downloads configuration lists.
+ *
+ * Networks that filter GitHub often reset long connections, so a plain GET of a
+ * multi megabyte file dies half way ("connection closed"). This class therefore
+ *   * tries several mirrors for every github raw URL (raw, jsDelivr, gitmirror,
+ *     githack, ghproxy),
+ *   * falls back to a ranged download (192 KiB per request, retried) when the
+ *     full download is cut off,
+ *   * and never keeps more than [MAX_BYTES] in memory.
+ *
+ * It accepts raw GitHub files, GitHub web links (rewritten to the API),
+ * repository pages, and classic plain or base64 subscriptions.
  */
 object SubscriptionFetcher {
 
     private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/124.0 Mobile Safari/537.36"
+
+    private const val MAX_BYTES = 12 * 1024 * 1024
+    private const val CHUNK_BYTES = 192 * 1024
+    private const val CONNECT_TIMEOUT = 12_000
+    private const val READ_TIMEOUT = 20_000
+    private const val CHUNK_ATTEMPTS = 4
 
     private val schemes = listOf(
         "vless://",
@@ -22,10 +41,16 @@ object SubscriptionFetcher {
         "ss://",
         "hysteria2://",
         "hy2://",
+        "hysteria://",
+        "hy://",
         "tuic://",
+        "anytls://",
     )
 
-    /** Rewrites a user supplied URL into one or more URLs that return content. */
+    private val rawRegex =
+        Regex("^https?://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$")
+
+    /** Rewrites a user supplied URL into the URL that returns content. */
     fun normalize(input: String): List<String> {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -50,7 +75,9 @@ object SubscriptionFetcher {
                 parts[2] == "blob" || parts[2] == "raw" -> {
                     val branch = parts.getOrNull(3) ?: "main"
                     val file = parts.drop(4).joinToString("/")
-                    if (file.isEmpty()) return listOf("https://api.github.com/repos/$owner/$repo/contents")
+                    if (file.isEmpty()) {
+                        return listOf("https://api.github.com/repos/$owner/$repo/contents")
+                    }
                     return listOf("https://raw.githubusercontent.com/$owner/$repo/$branch/$file")
                 }
 
@@ -67,23 +94,43 @@ object SubscriptionFetcher {
         return listOf(withScheme)
     }
 
-    fun download(url: String): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 30_000
-            connection.instanceFollowRedirects = true
-            connection.setRequestProperty("User-Agent", USER_AGENT)
-            connection.setRequestProperty("Accept", "application/vnd.github+json, text/plain, */*")
-            connection.setRequestProperty("Cache-Control", "no-cache")
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                throw IOException("HTTP $code")
-            }
-            return connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+    /** Every URL that can serve the same file, most direct first. */
+    fun mirrors(url: String): List<String> {
+        val result = ArrayList<String>()
+        result.add(url)
+        val match = rawRegex.find(url)
+        if (match != null) {
+            val owner = match.groupValues[1]
+            val repo = match.groupValues[2]
+            val branch = match.groupValues[3]
+            val path = match.groupValues[4]
+            result.add("https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$path")
+            result.add("https://raw.gitmirror.com/$owner/$repo/$branch/$path")
+            result.add("https://rawcdn.githack.com/$owner/$repo/$branch/$path")
+            result.add("https://ghproxy.net/https://raw.githubusercontent.com/$owner/$repo/$branch/$path")
         }
+        return result.distinct()
+    }
+
+    /** Downloads one URL, trying mirrors and a ranged fallback. */
+    fun download(url: String): String {
+        var lastError: Throwable? = null
+        for (mirror in mirrors(url)) {
+            var bytes: ByteArray
+            try {
+                bytes = readFull(mirror)
+            } catch (fullError: Throwable) {
+                lastError = fullError
+                bytes = try {
+                    readRanged(mirror)
+                } catch (rangedError: Throwable) {
+                    lastError = rangedError
+                    continue
+                }
+            }
+            if (bytes.isNotEmpty()) return String(bytes, Charsets.UTF_8)
+        }
+        throw IOException(lastError?.message ?: "download failed")
     }
 
     /**
@@ -103,7 +150,7 @@ object SubscriptionFetcher {
                 texts.add(body)
             } else {
                 for (file in files.take(maxFiles)) {
-                    texts.add(download(file))
+                    runCatching { texts.add(download(file)) }
                 }
             }
         }
@@ -124,23 +171,123 @@ object SubscriptionFetcher {
         emptyList()
     }
 
+    // ------------------------------------------------------------- transport
+
+    private fun readFull(url: String): ByteArray {
+        val connection = open(url, range = null)
+        return try {
+            connection.inputStream.use { readCapped(it, MAX_BYTES) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private class Chunk(val data: ByteArray, val total: Long)
+
+    private fun readRanged(url: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        var total = -1L
+        while (out.size() < MAX_BYTES) {
+            val from = out.size()
+            val to = from + CHUNK_BYTES - 1
+            var chunk: Chunk? = null
+            var lastError: Throwable? = null
+            for (attempt in 1..CHUNK_ATTEMPTS) {
+                try {
+                    chunk = readChunk(url, from, to)
+                    break
+                } catch (t: Throwable) {
+                    lastError = t
+                    Thread.sleep(250L * attempt)
+                }
+            }
+            val received = chunk
+            if (received == null || received.data.isEmpty()) {
+                if (out.size() == 0) throw IOException(lastError?.message ?: "download failed")
+                break
+            }
+            out.write(received.data)
+            if (received.total > 0) total = received.total
+            if (total >= 1 && total <= out.size().toLong()) break
+            if (received.total < 0) break
+        }
+        return out.toByteArray()
+    }
+
+    private fun readChunk(url: String, from: Int, to: Int): Chunk {
+        val connection = open(url, range = "bytes=$from-$to")
+        try {
+            val code = connection.responseCode
+            val partial = code == 206
+            val limit = if (partial) CHUNK_BYTES + 4096 else MAX_BYTES
+            val data = connection.inputStream.use { readCapped(it, limit) }
+            var total = -1L
+            if (partial) {
+                val contentRange = connection.getHeaderField("Content-Range") ?: ""
+                total = contentRange.substringAfter('/', "").trim().toLongOrNull() ?: -1L
+            }
+            return Chunk(data, total)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun open(url: String, range: String?): HttpURLConnection {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = CONNECT_TIMEOUT
+        connection.readTimeout = READ_TIMEOUT
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", USER_AGENT)
+        connection.setRequestProperty("Accept", "*/*")
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Connection", "close")
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        if (range != null) connection.setRequestProperty("Range", range)
+        val code = connection.responseCode
+        if (code !in 200..299) {
+            connection.disconnect()
+            throw IOException("HTTP $code")
+        }
+        return connection
+    }
+
+    private fun readCapped(input: InputStream, cap: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+            if (out.size() >= cap) break
+        }
+        return out.toByteArray()
+    }
+
+    // -------------------------------------------------------------- parsing
+
     /** Extracts share links from a plain or base64 encoded subscription body. */
     fun extractLinks(body: String): List<String> {
         val text = body.trim()
         if (text.isEmpty()) return emptyList()
-        var content = text
-        if (schemes.none { text.startsWith(it, ignoreCase = true) }) {
-            decodeBase64(text)?.let { content = it }
-        }
         val links = LinkedHashSet<String>()
-        for (line in content.lineSequence()) {
-            val candidate = line.trim().trim(',', '"', '\'', ' ')
-            if (schemes.any { candidate.startsWith(it, ignoreCase = true) }) {
-                links.add(candidate)
-            }
+        collect(text, links)
+        if (links.isEmpty()) {
+            decodeBase64(text)?.let { collect(it, links) }
         }
         return links.toList()
     }
+
+    private fun collect(content: String, into: MutableSet<String>) {
+        for (line in content.lineSequence()) {
+            val candidate = line.trim().trim(',', '"', '\'', ' ')
+            if (schemes.any { candidate.startsWith(it, ignoreCase = true) }) {
+                into.add(candidate)
+            }
+        }
+    }
+
+    fun isSupportedScheme(link: String): Boolean =
+        schemes.any { link.startsWith(it, ignoreCase = true) }
 
     private fun decodeBase64(value: String): String? {
         val compact = value.replace("\n", "").replace("\r", "").replace(" ", "")

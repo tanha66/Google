@@ -143,13 +143,11 @@ object ConfigBuilder {
         }
 
         val proxy = harden(outbound, options.fragment)
+        val isEndpoint = proxy.optBoolean("endpoint")
+        if (isEndpoint) proxy.remove("endpoint")
+        val endpoint = if (isEndpoint) proxy else null
         val outbounds = JSONArray()
-        if (proxy.optBoolean("endpoint")) {
-            proxy.remove("endpoint")
-            config.put("endpoints", JSONArray().put(proxy))
-        } else {
-            outbounds.put(proxy)
-        }
+        if (endpoint == null) outbounds.put(proxy)
         outbounds.put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
 
         val config = JSONObject()
@@ -193,6 +191,7 @@ object ConfigBuilder {
             )
         }
         config.put("inbounds", inbounds)
+        if (endpoint != null) config.put("endpoints", JSONArray().put(endpoint))
         config.put("outbounds", outbounds)
         config.put(
             "route",

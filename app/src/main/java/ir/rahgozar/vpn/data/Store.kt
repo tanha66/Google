@@ -34,7 +34,7 @@ object Store {
     private const val PROFILES_FILE = "profiles.json"
 
     /** Bumped when the built-in source list changes; user sources are kept. */
-    private const val SOURCES_VERSION = 2
+    private const val SOURCES_VERSION = 3
 
     /** Keep in sync with [ir.rahgozar.vpn.config.ConfigBuilder.DEFAULT_DNS]. */
     private const val DEFAULT_DNS_SERVER = "https://1.1.1.1/dns-query"
@@ -147,9 +147,18 @@ object Store {
             { it.speedKbps <= 0 },
             { -it.speedKbps },
             { if (it.latencyMs <= 0) Int.MAX_VALUE else it.latencyMs },
+            // Untested servers inherit the quality of their source: the list in
+            // Settings is ordered from the most reliable source down.
+            { sourceRank(it) },
             { it.name },
         ),
     )
+
+    /** Position of the profile's source in the (quality ordered) source list. */
+    private fun sourceRank(profile: Profile): Int {
+        val index = sources.value.indexOfFirst { it.name == profile.source }
+        return if (index >= 0) index else sources.value.size + 1
+    }
 
     fun bestProfile(): Profile? = rankedProfiles().firstOrNull { !it.dead }
         ?: rankedProfiles().firstOrNull()
@@ -167,6 +176,7 @@ object Store {
                 { it.dead },
                 { it.tested },
                 { -it.speedKbps },
+                { sourceRank(it) },
             ),
         )
         .take(limit)
@@ -260,7 +270,24 @@ object Store {
         }
     }
 
+    /**
+     * Ordered by what actually answered when measured through the core: the
+     * curated 0xRadikal tiers came in at 100% working, the raw aggregators at
+     * 25-38%. Volume still matters, so the big list stays last.
+     */
     private fun defaultSources(): List<Source> = listOf(
+        Source(
+            id = "raydikal-verified",
+            name = "Verified, health checked (0xRadikal)",
+            url = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt",
+            enabled = true,
+        ),
+        Source(
+            id = "raydikal-google",
+            name = "Reaches Google (0xRadikal)",
+            url = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/google/configs.txt",
+            enabled = true,
+        ),
         Source(
             id = "raydikal",
             name = "TOP 100 tested (0xRadikal)",
@@ -268,28 +295,16 @@ object Store {
             enabled = true,
         ),
         Source(
+            id = "mahdi0024",
+            name = "ProxyCollector (Mahdi0024)",
+            url = "https://raw.githubusercontent.com/Mahdi0024/ProxyCollector/master/sub/proxies.txt",
+            enabled = true,
+        ),
+        Source(
             id = "barry-far",
             name = "V2ray-Config (barry-far)",
             url = "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
             enabled = true,
-        ),
-        Source(
-            id = "mahdibland",
-            name = "V2RayAggregator (mahdibland)",
-            url = "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
-            enabled = true,
-        ),
-        Source(
-            id = "solispirit",
-            name = "v2ray-configs (SoliSpirit)",
-            url = "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/all_configs.txt",
-            enabled = true,
-        ),
-        Source(
-            id = "aliilapro",
-            name = "v2rayNG-Config (ALIILAPRO)",
-            url = "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt",
-            enabled = false,
         ),
     )
 
@@ -300,7 +315,10 @@ object Store {
     private fun migrateSources() {
         val version = prefs.getInt(KEY_SOURCES_VERSION, 1)
         if (version >= SOURCES_VERSION) return
-        val legacyIds = setOf("barry-far", "mahdibland", "epodonios", "raydikal", "solispirit", "aliilapro")
+        val legacyIds = setOf(
+            "barry-far", "mahdibland", "epodonios", "raydikal", "solispirit", "aliilapro",
+            "raydikal-verified", "raydikal-google", "mahdi0024",
+        )
         val previous = sources.value.associateBy { it.id }
         val custom = sources.value.filterNot { it.id in legacyIds }
         val builtIn = defaultSources().map { source ->

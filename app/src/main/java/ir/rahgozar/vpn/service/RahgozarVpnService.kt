@@ -19,6 +19,7 @@ import ir.rahgozar.vpn.core.Core
 import ir.rahgozar.vpn.core.DefaultInterfaceMonitor
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.SocksProbe
 import ir.rahgozar.vpn.net.SpeedTester
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -216,6 +217,12 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
                 TunnelState.log("traffic check passed")
                 return@launch
             }
+            // Separate the server from the device side before condemning it:
+            // the loopback SOCKS path never touches the tun.
+            if (proxyAnswers()) {
+                TunnelState.log("proxy answers but the tun carries nothing: keeping ${profile.name}")
+                return@launch
+            }
             TunnelState.log("no traffic through ${profile.name}")
             if (!Store.autoSelect.value) {
                 TunnelState.log("automatic switching is off, keeping this server")
@@ -223,6 +230,12 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             }
             switchToNext(profile, getString(R.string.reason_no_traffic))
         }
+    }
+
+    /** True when the running core carries a connection through the proxy. */
+    private fun proxyAnswers(): Boolean {
+        val port = TunnelState.socksPort.value
+        return port > 0 && SocksProbe.proxyWorks(port)
     }
 
     private fun stopTunnel() {
@@ -387,6 +400,11 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
                     consecutiveFailures = 0
                     switches = 0
                     if (profile != null && profile.dead) Store.markDead(profile, false)
+                } else if (proxyAnswers()) {
+                    // The server is fine, the tun path is not. Swapping servers
+                    // would only hide the real problem.
+                    consecutiveFailures = 0
+                    TunnelState.log("health: proxy answers, tun carries nothing")
                 } else {
                     consecutiveFailures += 1
                     TunnelState.log("health check failed ($consecutiveFailures/$HEALTH_FAILURES)")

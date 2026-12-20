@@ -1,0 +1,32 @@
+Rahgozar — Android VPN client for sing-box
+Copyright (C) 2026 Rahgozar contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+The full text of the GNU General Public License version 3 is available at:
+    https://www.gnu.org/licenses/gpl-3.0.txt
+
+--------------------------------------------------------------------------------
+
+Third party components
+
+* sing-box — https://github.com/SagerNet/sing-box
+  Copyright (C) 2022 SagerNet contributors.
+  Licensed under GPL-3.0-or-later. The native core is compiled into
+  app/libs/libbox.aar by the build workflow and linked into this application,
+  which is why the whole application is distributed under the GPL.
+
+* gomobile (sagernet fork) — https://github.com/sagernet/gomobile
+  BSD-3-Clause. Used at build time only.
+
+* AndroidX / Jetpack Compose — Apache License 2.0.

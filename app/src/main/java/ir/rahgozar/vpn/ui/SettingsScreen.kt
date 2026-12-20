@@ -1,0 +1,228 @@
+package ir.rahgozar.vpn.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import ir.rahgozar.vpn.BuildConfig
+import ir.rahgozar.vpn.R
+import ir.rahgozar.vpn.core.Core
+import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.service.TunnelState
+
+@Composable
+fun SettingsScreen(onLanguageChanged: () -> Unit) {
+    val language by Store.language.collectAsState()
+    val ipv6 by Store.ipv6.collectAsState()
+    val lanDirect by Store.lanDirect.collectAsState()
+    val dnsThroughProxy by Store.dnsThroughProxy.collectAsState()
+    val allowBypass by Store.allowBypass.collectAsState()
+    val logs by TunnelState.logs.collectAsState()
+
+    var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
+    var showLogs by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        SectionTitle(stringResource(R.string.settings_language))
+        LanguageRow(
+            label = stringResource(R.string.settings_language_system),
+            selected = language == "system",
+        ) {
+            Store.setLanguage("system")
+            onLanguageChanged()
+        }
+        LanguageRow(
+            label = stringResource(R.string.settings_language_fa),
+            selected = language == "fa",
+        ) {
+            Store.setLanguage("fa")
+            onLanguageChanged()
+        }
+        LanguageRow(
+            label = stringResource(R.string.settings_language_en),
+            selected = language == "en",
+        ) {
+            Store.setLanguage("en")
+            onLanguageChanged()
+        }
+
+        SectionTitle(stringResource(R.string.settings_network))
+        SwitchRow(
+            title = stringResource(R.string.settings_ipv6),
+            subtitle = stringResource(R.string.settings_ipv6_desc),
+            checked = ipv6,
+            onCheckedChange = { Store.setIpv6(it) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_bypass),
+            checked = allowBypass,
+            onCheckedChange = { Store.setAllowBypass(it) },
+        )
+
+        SectionTitle(stringResource(R.string.settings_dns))
+        SwitchRow(
+            title = stringResource(R.string.settings_dns_remote),
+            checked = dnsThroughProxy,
+            onCheckedChange = { Store.setDnsThroughProxy(it) },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = dnsField,
+                onValueChange = { dnsField = it },
+                label = { Text("DNS") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { Store.setDnsServer(dnsField) }) {
+                Text(stringResource(R.string.sources_save))
+            }
+        }
+
+        SectionTitle(stringResource(R.string.settings_routing))
+        SwitchRow(
+            title = stringResource(R.string.settings_lan_direct),
+            checked = lanDirect,
+            onCheckedChange = { Store.setLanDirect(it) },
+        )
+
+        SectionTitle(stringResource(R.string.settings_about))
+        Text(
+            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            text = stringResource(R.string.settings_core_version, Core.version()),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row {
+            TextButton(onClick = { showLogs = true }) {
+                Text(stringResource(R.string.settings_logs))
+            }
+            TextButton(onClick = { TunnelState.clearLogs() }) {
+                Text(stringResource(R.string.settings_clear_logs))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.settings_legal),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (showLogs) {
+        AlertDialog(
+            onDismissRequest = { showLogs = false },
+            title = { Text(stringResource(R.string.settings_logs)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .height(320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (logs.isEmpty()) {
+                        Text("—", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        for (line in logs) {
+                            Text(text = line, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLogs = false }) {
+                    Text(stringResource(R.string.sources_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Spacer(Modifier.height(4.dp))
+}
+
+@Composable
+private fun LanguageRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    subtitle: String? = null,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyMedium)
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

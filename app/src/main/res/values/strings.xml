@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rahgozar</string>
+    <string name="app_tagline">A free way through</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_servers">Servers</string>
+    <string name="tab_sources">Sources</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Connection states -->
+    <string name="status_stopped">Disconnected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_stopping">Disconnecting…</string>
+    <string name="status_error">Error</string>
+
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="home_no_profile">No server selected.\nGo to the Servers tab and update your sources.</string>
+    <string name="home_selected">Selected server</string>
+    <string name="home_core">Core: sing-box %1$s</string>
+    <string name="home_uptime">Uptime %1$s</string>
+    <string name="home_hint_github">Sources are read straight from GitHub. Add your own subscription links in the Sources tab.</string>
+
+    <!-- Servers -->
+    <string name="servers_empty">No servers yet. Open the Sources tab and press “Update all”.</string>
+    <string name="servers_refresh">Refresh sources</string>
+    <string name="servers_count">%1$d servers</string>
+    <string name="servers_filter">Filter by name, host or protocol</string>
+    <string name="servers_selected">Selected</string>
+    <string name="servers_use">Use</string>
+    <string name="servers_copy">Copy link</string>
+    <string name="servers_copied">Link copied</string>
+    <string name="servers_detail">Server details</string>
+    <string name="servers_delete">Delete</string>
+
+    <!-- Sources -->
+    <string name="sources_empty">No sources yet.</string>
+    <string name="sources_add">Add source</string>
+    <string name="sources_update">Update all</string>
+    <string name="sources_updating">Downloading…</string>
+    <string name="sources_name">Name (optional)</string>
+    <string name="sources_url">GitHub URL or subscription link</string>
+    <string name="sources_save">Save</string>
+    <string name="sources_cancel">Cancel</string>
+    <string name="sources_enabled">Enabled</string>
+    <string name="sources_result">%1$d links from %2$s</string>
+    <string name="sources_error">Failed: %1$s</string>
+    <string name="sources_hint">Paste a raw file, a repository page (github.com/user/repo), a normal subscription URL, or a single share link (vless://, vmess://, trojan://, ss://, hysteria2://, tuic://). Base64 subscriptions are decoded automatically.</string>
+    <string name="sources_remove">Remove</string>
+    <string name="sources_added">Server added</string>
+
+    <!-- Settings -->
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_fa">Persian</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_network">Network</string>
+    <string name="settings_ipv6">Route IPv6 through the tunnel</string>
+    <string name="settings_ipv6_desc">Turn off if your network breaks with IPv6 enabled.</string>
+    <string name="settings_bypass">Allow bypass (ignore VPN for some apps)</string>
+    <string name="settings_dns">DNS</string>
+    <string name="settings_dns_remote">Resolve through the proxy (recommended)</string>
+    <string name="settings_dns_local">Use the system resolver</string>
+    <string name="settings_routing">Routing</string>
+    <string name="settings_lan_direct">Send private/LAN addresses directly</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_core_version">sing-box %1$s</string>
+    <string name="settings_logs">Connection log</string>
+    <string name="settings_clear_logs">Clear</string>
+    <string name="settings_legal">This app only moves your own traffic through servers you choose. Use it in line with the laws that apply to you.</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel">Connection</string>
+    <string name="notification_connecting">Connecting…</string>
+    <string name="notification_connected">Connected · %1$s</string>
+    <string name="notification_disconnect">Disconnect</string>
+
+    <!-- Errors -->
+    <string name="error_no_vpn_permission">VPN permission was denied.</string>
+    <string name="error_no_profile">Select a server first.</string>
+    <string name="error_core_missing">The sing-box core (libbox.aar) is missing from this build.</string>
+    <string name="error_config">Configuration error: %1$s</string>
+    <string name="error_start">Could not start the tunnel: %1$s</string>
+    <string name="error_unsupported_link">Unsupported link: %1$s</string>
+</resources>

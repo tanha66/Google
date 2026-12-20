@@ -1,0 +1,128 @@
+# Architecture
+
+```
+┌──────────────────────────── UI (Jetpack Compose) ────────────────────────────┐
+│  HomeScreen      ServersScreen      SourcesScreen      SettingsScreen        │
+│      │                 │                   │                  │              │
+│  Store (StateFlow)  SubscriptionRepository  SubscriptionFetcher  LinkParser  │
+│      │                 │                   │                  │              │
+│      └──────────── ConfigBuilder (JSON) ───┴──────────────────┘              │
+└───────────────────────────────────┬─────────────────────────────────────────┘
+                                    │ start / stop
+┌───────────────────────────────────▼─────────────────────────────────────────┐
+│                     RahgozarVpnService : VpnService                          │
+│   CommandServerHandler  ──  Libbox.newCommandServer(handler, platform)       │
+│   AndroidPlatform : PlatformInterface  ──  openTun / protect / monitor      │
+└───────────────────────────────────┬─────────────────────────────────────────┘
+                                    │ libbox.aar (gomobile)
+┌───────────────────────────────────▼─────────────────────────────────────────┐
+│                              sing-box core                                  │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+## The core binding
+
+`app/libs/libbox.aar` is produced from `SagerNet/sing-box`:
+
+```bash
+go run ./cmd/internal/build_libbox -target android   # inside the sing-box checkout
+```
+
+That target uses the `sagernet/gomobile` fork and emits Java bindings in the package
+`io.nekohasekai.libbox`. Consequences for the Kotlin code:
+
+* Package level Go functions become static methods of the `Libbox` class
+  (`Libbox.setup`, `Libbox.newCommandServer`, `Libbox.checkConfig`, `Libbox.version`).
+* Go structs expose `getX()/setX()` pairs, which Kotlin sees as properties
+  (`options.basePath = ...`).
+* Go interfaces (`PlatformInterface`, `CommandServerHandler`, `InterfaceUpdateListener`)
+  are plain Java interfaces that we implement in Kotlin.
+* Go `error` returns surface as exceptions.
+
+The pinned versions live in `.github/workflows/android.yml`
+(`SING_BOX_VERSION`, `GOMOBILE_VERSION`). Upgrading the core means re-checking
+`experimental/libbox/platform.go` and `command_server.go`: every method of
+`PlatformInterface` must be implemented (see `core/AndroidPlatform.kt`).
+
+## Startup sequence
+
+1. `App.onCreate` → `Store.init` (preferences) and `Core.setup` (libbox `SetupOptions`:
+   base/working/temp dirs, log limits).
+2. UI asks `VpnService.prepare`, then starts the service.
+3. `RahgozarVpnService.startTunnel`:
+   * `ConfigBuilder.build` from the selected profile,
+   * `Libbox.checkConfig` for an early, readable error,
+   * `Libbox.newCommandServer(this, platform)` + `start()`,
+   * `startOrReloadService(config, OverrideOptions())`.
+4. Inside that call the core invokes `PlatformInterface.openTun`, which calls
+   `VpnService.Builder.establish()` and returns the file descriptor.
+5. `PlatformInterface.startDefaultInterfaceMonitor` registers a
+   `ConnectivityManager.NetworkCallback`; every change is reported to the core with
+   `updateDefaultInterface(name, index, expensive, constrained)`, which lets the core bind
+   its sockets to the physical interface (`route.auto_detect_interface`).
+
+## Configuration produced per connection
+
+```json
+{
+  "log": { "level": "warn", "timestamp": true },
+  "dns": {
+    "servers": [
+      { "type": "udp", "tag": "dns-direct", "server": "1.1.1.1", "detour": "direct" },
+      { "type": "udp", "tag": "dns-proxy",  "server": "1.1.1.1", "detour": "proxy"  }
+    ],
+    "final": "dns-proxy",
+    "strategy": "prefer_ipv4"
+  },
+  "inbounds": [
+    {
+      "type": "tun", "tag": "tun-in",
+      "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+      "mtu": 9000, "auto_route": true, "strict_route": false, "stack": "mixed"
+    }
+  ],
+  "outbounds": [ { "...": "from the share link", "tag": "proxy" }, { "type": "direct", "tag": "direct" } ],
+  "route": {
+    "rules": [
+      { "action": "sniff" },
+      { "protocol": "dns", "action": "hijack-dns" },
+      { "ip_is_private": true, "outbound": "direct" }
+    ],
+    "final": "proxy",
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-direct"
+  }
+}
+```
+
+Why these details:
+
+* **`hijack-dns`** — apps send DNS to `172.19.0.1` (set as the tun DNS server), sing-box
+  answers it through `dns-proxy`, so queries cannot leak to the ISP resolver.
+* **`default_domain_resolver: dns-direct`** — the domain of the proxy server itself must be
+  resolved *outside* the proxy, otherwise there is a chicken-and-egg problem.
+* **`auto_detect_interface` + `protect()`** — keeps the core's own sockets out of the tun,
+  otherwise traffic would loop.
+* **No `local` DNS transport** — a system resolver inside a VPN with hijacked DNS loops.
+
+## Subscription handling
+
+`SubscriptionFetcher.normalize` rewrites user input:
+
+| user input | requested URL |
+| --- | --- |
+| `github.com/u/r` | `https://api.github.com/repos/u/r/contents` (first few `.txt/.conf/.json` files) |
+| `github.com/u/r/blob/main/x.txt` | `https://raw.githubusercontent.com/u/r/main/x.txt` |
+| anything else | used as-is |
+
+`extractLinks` accepts plain line based lists and base64 encoded subscriptions, and only
+keeps lines that start with a supported scheme. Duplicate links are collapsed by
+`SubscriptionRepository`.
+
+## Known limits
+
+* Per-app routing (include/exclude packages) is not exposed in the UI yet; the plumbing
+  exists (`OverrideOptions`).
+* No latency measurement: a TCP handshake from the device says nothing about reachability
+  through a censored network, and faking it would be dishonest.
+* WireGuard endpoints, `ssh`, `naive` and `anytls` share links are not parsed yet.

@@ -17,23 +17,43 @@ import ir.rahgozar.vpn.config.ConfigBuilder
 import ir.rahgozar.vpn.core.AndroidPlatform
 import ir.rahgozar.vpn.core.Core
 import ir.rahgozar.vpn.core.DefaultInterfaceMonitor
+import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * The VpnService that owns the tun device and drives the sing-box command server.
+ *
+ * Besides the plain connect/disconnect it keeps the user online: when nothing is
+ * selected it picks the best measured server, and while connected it probes the
+ * tunnel and switches to another configuration when the current one dies.
  */
 class RahgozarVpnService : VpnService(), CommandServerHandler {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var platform: AndroidPlatform
     private var commandServer: CommandServer? = null
+    private var healthJob: Job? = null
 
     @Volatile
     private var busy = false
+
+    @Volatile
+    private var currentProfileId: String? = null
+
+    @Volatile
+    private var consecutiveFailures = 0
+
+    @Volatile
+    private var switches = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -49,7 +69,8 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopTunnel()
-            else -> startTunnel()
+            ACTION_RELOAD -> reloadSelected()
+            else -> startTunnel(userInitiated = true)
         }
         return START_NOT_STICKY
     }
@@ -60,6 +81,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     }
 
     override fun onDestroy() {
+        healthJob?.cancel()
         DefaultInterfaceMonitor.stop()
         val server = commandServer
         commandServer = null
@@ -72,35 +94,35 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
     // ------------------------------------------------------------ lifecycle
 
-    private fun startTunnel() {
+    private fun startTunnel(userInitiated: Boolean = false) {
         if (busy || commandServer != null) return
         busy = true
         TunnelState.setStatus(TunnelState.Status.CONNECTING)
         startForegroundWith(getString(R.string.notification_connecting))
 
-        val profile = Store.selectedProfile()
-        if (profile == null) {
-            fail(getString(R.string.error_no_profile))
-            return
-        }
         if (!Core.isAvailable && !Core.setup(this)) {
             fail(Core.setupError ?: getString(R.string.error_core_missing))
             return
         }
 
-        val options = ConfigBuilder.Options(
-            ipv6 = Store.ipv6.value,
-            dnsThroughProxy = Store.dnsThroughProxy.value,
-            lanDirect = Store.lanDirect.value,
-            dnsServer = Store.dnsServer.value,
-        )
+        val profile = pickProfile()
+        if (profile == null) {
+            fail(getString(R.string.error_no_profile))
+            return
+        }
+
         val config = try {
-            ConfigBuilder.build(profile.link, options)
+            ConfigBuilder.build(profile.link, configOptions())
         } catch (t: Throwable) {
             fail(getString(R.string.error_config, t.message ?: t.toString()))
             return
         }
 
+        currentProfileId = profile.id
+        if (userInitiated) {
+            switches = 0
+        }
+        consecutiveFailures = 0
         TunnelState.log("starting ${profile.protocol} ${profile.server}:${profile.port}")
 
         scope.launch {
@@ -111,22 +133,51 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
                 server.start()
                 commandServer = server
                 server.startOrReloadService(config, OverrideOptions())
-                TunnelState.setStatus(TunnelState.Status.CONNECTED)
-                TunnelState.log("tunnel is up")
-                Notifications.update(
-                    this@RahgozarVpnService,
-                    getString(R.string.notification_connected, profile.name),
-                )
+                onConnected(profile)
             } catch (t: Throwable) {
                 Log.e(TAG, "unable to start the tunnel", t)
-                fail(getString(R.string.error_start, t.message ?: t.toString()))
+                if (Store.autoSelect.value) {
+                    busy = false
+                    Store.markDead(profile, true)
+                    switchToNext(profile, t.message ?: "error", restart = true)
+                } else {
+                    fail(getString(R.string.error_start, t.message ?: t.toString()))
+                }
             } finally {
                 busy = false
             }
         }
     }
 
+    /**
+     * The configuration the tunnel should use: the selected one when it is not
+     * known bad, otherwise the best measured / first untested one.
+     */
+    private fun pickProfile(): Profile? {
+        val selected = Store.selectedProfile()
+        if (selected != null && !selected.dead) return selected
+        val best = Store.bestProfile()
+        if (best != null && best.id != selected?.id) {
+            Store.setSelected(best)
+            TunnelState.log("auto-selected ${best.name}")
+        }
+        return best ?: selected
+    }
+
+    private fun onConnected(profile: Profile) {
+        TunnelState.setStatus(TunnelState.Status.CONNECTED)
+        TunnelState.log("tunnel is up via ${profile.name}")
+        Notifications.update(
+            this,
+            getString(R.string.notification_connected, profile.name),
+        )
+        consecutiveFailures = 0
+        startHealthMonitor()
+    }
+
     private fun stopTunnel() {
+        healthJob?.cancel()
+        healthJob = null
         TunnelState.setStatus(TunnelState.Status.STOPPING)
         val server = commandServer
         commandServer = null
@@ -139,10 +190,13 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         TunnelState.setStatus(TunnelState.Status.STOPPED)
         TunnelState.log("tunnel stopped")
+        currentProfileId = null
         stopSelf()
     }
 
     private fun fail(message: String) {
+        healthJob?.cancel()
+        healthJob = null
         TunnelState.log(message)
         TunnelState.setStatus(TunnelState.Status.ERROR, message)
         DefaultInterfaceMonitor.stop()
@@ -152,6 +206,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         if (server != null) runCatching { server.close() }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         busy = false
+        currentProfileId = null
         stopSelf()
     }
 
@@ -167,10 +222,147 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         }
     }
 
+    private fun configOptions() = ConfigBuilder.Options(
+        ipv6 = Store.ipv6.value,
+        dnsThroughProxy = Store.dnsThroughProxy.value,
+        lanDirect = Store.lanDirect.value,
+        dnsServer = Store.dnsServer.value,
+    )
+
+    // --------------------------------------------------------- failover
+
+    /**
+     * Switches the running tunnel to the next best configuration. When the
+     * tunnel is not up yet (or the core cannot be reused) it is restarted.
+     */
+    private fun switchToNext(failed: Profile?, reason: String, restart: Boolean = false) {
+        if (!Store.autoSelect.value) {
+            fail(getString(R.string.error_start, reason))
+            return
+        }
+        Store.markDead(failed, true)
+        switches += 1
+        if (switches > MAX_AUTO_SWITCHES) {
+            fail(getString(R.string.error_no_working_profile))
+            return
+        }
+        val next = Store.nextBestProfile(currentProfileId ?: failed?.id)
+        if (next == null) {
+            fail(getString(R.string.error_no_working_profile))
+            return
+        }
+
+        currentProfileId = next.id
+        consecutiveFailures = 0
+        Store.setSelected(next)
+        TunnelState.log("switching to ${next.name} ($reason)")
+        Store.showMessage(getString(R.string.server_switched, next.name))
+
+        val server = commandServer
+        if (restart || server == null) {
+            healthJob?.cancel()
+            healthJob = null
+            val old = server
+            commandServer = null
+            if (old != null) {
+                runCatching { old.closeService() }
+                runCatching { old.close() }
+            }
+            platform.closeTun()
+            startTunnel(userInitiated = false)
+            return
+        }
+
+        scope.launch {
+            try {
+                val config = ConfigBuilder.build(next.link, configOptions())
+                server.startOrReloadService(config, OverrideOptions())
+                onConnected(next)
+            } catch (t: Throwable) {
+                TunnelState.log("switch failed: ${t.message}")
+                switchToNext(next, t.message ?: "switch failed")
+            }
+        }
+    }
+
+    private fun reloadSelected() {
+        val profile = Store.selectedProfile()
+        if (profile == null) {
+            if (commandServer == null) startTunnel()
+            return
+        }
+        if (commandServer == null) {
+            startTunnel()
+            return
+        }
+        currentProfileId = profile.id
+        consecutiveFailures = 0
+        scope.launch {
+            try {
+                val config = ConfigBuilder.build(profile.link, configOptions())
+                commandServer?.startOrReloadService(config, OverrideOptions())
+                onConnected(profile)
+            } catch (t: Throwable) {
+                TunnelState.log("reload failed: ${t.message}")
+                switchToNext(profile, t.message ?: "reload failed")
+            }
+        }
+    }
+
+    // ------------------------------------------------------ health monitor
+
+    private fun startHealthMonitor() {
+        healthJob?.cancel()
+        healthJob = scope.launch {
+            while (isActive) {
+                delay(HEALTH_INTERVAL_MS)
+                val server = commandServer ?: break
+                val profile = Store.profiles.value.firstOrNull { it.id == currentProfileId }
+                if (probeTunnel()) {
+                    consecutiveFailures = 0
+                    switches = 0
+                    if (profile != null && profile.dead) Store.markDead(profile, false)
+                } else {
+                    consecutiveFailures += 1
+                    TunnelState.log("health check failed ($consecutiveFailures/$HEALTH_FAILURES)")
+                    if (consecutiveFailures >= HEALTH_FAILURES) {
+                        consecutiveFailures = 0
+                        if (commandServer === server) {
+                            switchToNext(profile, "health check failed")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * A real end to end check: this request is *not* protected, so it travels
+     * through the tun device and the proxy, exactly like app traffic.
+     */
+    private fun probeTunnel(): Boolean = try {
+        val connection = URL(HEALTH_URL).openConnection() as HttpURLConnection
+        connection.connectTimeout = HEALTH_TIMEOUT_MS
+        connection.readTimeout = HEALTH_TIMEOUT_MS
+        connection.instanceFollowRedirects = false
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("User-Agent", "Rahgozar/1.0")
+        val code = connection.responseCode
+        connection.disconnect()
+        code in 200..399
+    } catch (t: Throwable) {
+        false
+    }
+
     // ------------------------------------------------- CommandServerHandler
 
     override fun serviceStop() {
         TunnelState.log("core asked to stop")
+        val profile = Store.profiles.value.firstOrNull { it.id == currentProfileId }
+        if (Store.autoSelect.value && commandServer != null) {
+            scope.launch { switchToNext(profile, "core stopped the service") }
+            return
+        }
         platform.closeTun()
         TunnelState.setStatus(TunnelState.Status.STOPPED)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -179,19 +371,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
     override fun serviceReload() {
         TunnelState.log("core asked to reload")
-        val profile = Store.selectedProfile() ?: return
-        val server = commandServer ?: return
-        scope.launch {
-            runCatching {
-                val options = ConfigBuilder.Options(
-                    ipv6 = Store.ipv6.value,
-                    dnsThroughProxy = Store.dnsThroughProxy.value,
-                    lanDirect = Store.lanDirect.value,
-                    dnsServer = Store.dnsServer.value,
-                )
-                server.startOrReloadService(ConfigBuilder.build(profile.link, options), OverrideOptions())
-            }.onFailure { TunnelState.log("reload failed: ${it.message}") }
-        }
+        scope.launch { reloadSelected() }
     }
 
     override fun getSystemProxyStatus(): SystemProxyStatus {
@@ -217,8 +397,15 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     companion object {
         private const val TAG = "RahgozarVpn"
 
+        private const val HEALTH_URL = "http://cp.cloudflare.com/generate_204"
+        private const val HEALTH_INTERVAL_MS = 15_000L
+        private const val HEALTH_TIMEOUT_MS = 6_000
+        private const val HEALTH_FAILURES = 2
+        private const val MAX_AUTO_SWITCHES = 8
+
         const val ACTION_START = "ir.rahgozar.vpn.action.START"
         const val ACTION_STOP = "ir.rahgozar.vpn.action.STOP"
+        const val ACTION_RELOAD = "ir.rahgozar.vpn.action.RELOAD"
 
         fun start(context: Context) {
             val intent = Intent(context, RahgozarVpnService::class.java).setAction(ACTION_START)
@@ -235,6 +422,12 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             if (!started) {
                 runCatching { context.stopService(intent) }
             }
+        }
+
+        /** Applies the currently selected server to a running tunnel. */
+        fun reload(context: Context) {
+            val intent = Intent(context, RahgozarVpnService::class.java).setAction(ACTION_RELOAD)
+            runCatching { context.startForegroundService(intent) }
         }
     }
 }

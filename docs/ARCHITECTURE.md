@@ -126,3 +126,30 @@ keeps lines that start with a supported scheme. Duplicate links are collapsed by
 * No latency measurement: a TCP handshake from the device says nothing about reachability
   through a censored network, and faking it would be dishonest.
 * WireGuard endpoints, `ssh`, `naive` and `anytls` share links are not parsed yet.
+
+## Speed testing and failover
+
+`net/SpeedTester.kt` never guesses a server's health from its address. For each profile it
+builds a throw away sing-box configuration (`ConfigBuilder.buildProxyOnly`) that has a local
+SOCKS inbound on a free loopback port, starts it with `Libbox.newCommandServer` and a
+`StubPlatform` (no tun, no socket protection), then measures:
+
+1. time to first byte of `http://cp.cloudflare.com/generate_204` (fallbacks: gstatic) through
+   that SOCKS proxy,
+2. the download rate of a ranged body (`speed.cloudflare.com/__down`, fallback
+   `cachefly`) capped at 1.2 MB / 3 s, reported in kbit/s.
+
+The measurement runs on a single core instance at a time (`runLock`) and is refused while the
+tunnel is up, because the sing-box core is a process wide singleton. Results are written back
+into `Store` as test metadata on the `Profile` and drive `Store.rankedProfiles` (working
+first, then speed, then latency).
+
+`RahgozarVpnService` uses the same metadata for continuity:
+
+* `pickProfile()` falls back to `Store.bestProfile()` when nothing (or something already
+  marked dead) is selected;
+* a 15 s health monitor issues an unprotected HTTP request, so it travels through the tun and
+  the proxy like real traffic; two consecutive failures trigger a switch;
+* `switchToNext()` marks the old server dead, applies the next configuration through
+  `startOrReloadService` (the tun stays up, so browsing survives) and restarts the core when
+  the reload itself fails; the number of consecutive automatic switches is capped.

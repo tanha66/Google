@@ -29,12 +29,17 @@
     <string name="servers_refresh">Refresh sources</string>
     <string name="servers_count">%1$d servers</string>
     <string name="servers_filter">Filter by name, host or protocol</string>
+    <string name="servers_test">Speed test</string>
+    <string name="servers_test_stop">Stop</string>
+    <string name="servers_test_progress">%1$d of %2$d</string>
+    <string name="servers_test_needs_disconnect">Disconnect first: the tester needs the core for itself.</string>
+    <string name="servers_test_done">Tested %1$d servers</string>
+    <string name="servers_healthy_only">Working servers only</string>
+    <string name="servers_dead">Failed</string>
+    <string name="servers_untested">Not tested yet</string>
+    <string name="servers_latency">%1$d ms</string>
     <string name="servers_selected">Selected</string>
     <string name="servers_use">Use</string>
-    <string name="servers_copy">Copy link</string>
-    <string name="servers_copied">Link copied</string>
-    <string name="servers_detail">Server details</string>
-    <string name="servers_delete">Delete</string>
 
     <!-- Sources -->
     <string name="sources_empty">No sources yet.</string>
@@ -64,6 +69,11 @@
     <string name="settings_dns">DNS</string>
     <string name="settings_dns_remote">Resolve through the proxy (recommended)</string>
     <string name="settings_dns_local">Use the system resolver</string>
+    <string name="settings_smart">Smart connection</string>
+    <string name="settings_auto_select">Pick and switch servers automatically</string>
+    <string name="settings_auto_select_desc">On connect the best measured server is used; if the tunnel dies the app moves to the next one.</string>
+    <string name="settings_auto_test">Test new servers in the background</string>
+    <string name="settings_auto_test_desc">Runs a short speed test right after the sources are refreshed.</string>
     <string name="settings_routing">Routing</string>
     <string name="settings_lan_direct">Send private/LAN addresses directly</string>
     <string name="settings_about">About</string>
@@ -85,5 +95,7 @@
     <string name="error_core_missing">The sing-box core (libbox.aar) is missing from this build.</string>
     <string name="error_config">Configuration error: %1$s</string>
     <string name="error_start">Could not start the tunnel: %1$s</string>
+    <string name="error_no_working_profile">No working server was found.</string>
+    <string name="server_switched">Switched to “%1$s”</string>
     <string name="error_unsupported_link">Unsupported link: %1$s</string>
 </resources>

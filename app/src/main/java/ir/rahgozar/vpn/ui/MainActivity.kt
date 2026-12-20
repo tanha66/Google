@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         RahgozarApp(
             onConnect = {
                 Store.showMessage(null)
-                if (Store.selectedProfile() == null) {
+                if (Store.profiles.value.isEmpty()) {
                     Store.showMessage(context.getString(R.string.error_no_profile))
                 } else {
                     val prepareIntent: Intent? = VpnService.prepare(context)

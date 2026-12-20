@@ -9,6 +9,10 @@
 - منابع: فایل خام گیت‌هاب، صفحهٔ مخزن (`github.com/user/repo`)، لینک سابسکریپشن معمولی و Base64
 - رابط کاربری دوزبانه (فارسی/انگلیسی) و راست‌به‌چپ
 - DNS از داخل تونل هدایت و hijack می‌شود (بدون نشتی)
+- **تست سرعت داخل برنامه**: هر کانفیگ واقعاً از طریق پروکسی خودش آزمایش می‌شود
+  (تأخیر + سرعت دانلود) و فقط سرورهای سالم و سریع در صدر فهرست می‌آیند
+- **اتصال هوشمند**: اگر سروری انتخاب نکرده باشید برنامه خودش بهترین سرور تست‌شده را
+  برمی‌دارد و اگر تونل قطع شود، خودکار روی سرور بعدی می‌رود
 - بدون تبلیغ، بدون آنالیتیکس، بدون سرور واسط
 
 > این برنامه هیچ سروری ندارد و ترافیک شما را جمع نمی‌کند. هر سروری که انتخاب می‌کنید
@@ -47,10 +51,15 @@ export JAVA_HOME=/path/to/jdk-17
 
 1. تب **منابع**: یکی از لیست‌های عمومی از پیش تنظیم‌شده را روشن بگذارید یا لینک خودتان را
    اضافه کنید، سپس «به‌روزرسانی همه» را بزنید.
-2. تب **سرورها**: یک سرور انتخاب کنید (جست‌وجو بر اساس نام/میزبان/پروتکل).
-3. تب **خانه**: دکمهٔ دایره‌ای را بزنید و اجازهٔ VPN را بدهید.
+2. تب **سرورها**: «تست سرعت» را بزنید. برنامه برای هر کانفیگ یک نمونهٔ موقت هسته با
+   ورودی SOCKS بالا می‌آورد، تأخیر اولین بایت و سرعت دانلود را اندازه می‌گیرد و کانفیگ‌های
+   ناموفق را کنار می‌گذارد. با کلید «فقط سرورهای سالم» فهرست را کوتاه کنید.
+   (تست هنگام اتصال ممکن نیست، چون هسته در اختیار تونل است.)
+3. تب **خانه**: دکمهٔ دایره‌ای را بزنید و اجازهٔ VPN را بدهید. اگر سروری انتخاب نکرده باشید،
+   برنامه خودش بهترین سرور را انتخاب می‌کند.
 
-تنظیمات مهم: عبور IPv6، DNS از طریق پروکسی، مسیریابی مستقیم آدرس‌های محلی، و «اجازهٔ عبور».
+تنظیمات مهم: عبور IPv6، DNS از طریق پروکسی، مسیریابی مستقیم آدرس‌های محلی، «اجازهٔ عبور»،
+و بخش «اتصال هوشمند» (انتخاب/تعویض خودکار سرور و تست خودکار بعد از به‌روزرسانی منابع).
 
 ## ساختار پروژه
 
@@ -83,6 +92,10 @@ tunnels traffic through the [sing-box](https://github.com/SagerNet/sing-box) cor
 - Protocols: VLESS (Reality/Vision), VMess, Trojan, Shadowsocks, Hysteria2, TUIC
 - Sources: raw GitHub files, repository pages (`github.com/user/repo`), plain and
   base64 subscription links
+- Built-in speed tester: every configuration is measured for real through its own proxy
+  (latency and download rate), so only working, fast servers float to the top
+- Smart connect: with nothing selected the app uses the best measured server, and when the
+  tunnel dies it moves to the next working configuration by itself
 - Bilingual UI (Persian/English, RTL aware), DNS hijacked inside the tunnel, no ads, no
   analytics, no middlebox servers
 

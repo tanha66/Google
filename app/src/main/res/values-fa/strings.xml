@@ -26,12 +26,17 @@
     <string name="servers_refresh">به‌روزرسانی منابع</string>
     <string name="servers_count">%1$d سرور</string>
     <string name="servers_filter">جست‌وجو بر اساس نام، میزبان یا پروتکل</string>
+    <string name="servers_test">تست سرعت</string>
+    <string name="servers_test_stop">توقف</string>
+    <string name="servers_test_progress">%1$d از %2$d</string>
+    <string name="servers_test_needs_disconnect">برای تست، اول اتصال را قطع کن؛ تستر به هسته نیاز دارد.</string>
+    <string name="servers_test_done">%1$d سرور تست شد</string>
+    <string name="servers_healthy_only">فقط سرورهای سالم</string>
+    <string name="servers_dead">ناموفق</string>
+    <string name="servers_untested">هنوز تست نشده</string>
+    <string name="servers_latency">%1$d میلی‌ثانیه</string>
     <string name="servers_selected">انتخاب‌شده</string>
     <string name="servers_use">انتخاب</string>
-    <string name="servers_copy">کپی لینک</string>
-    <string name="servers_copied">لینک کپی شد</string>
-    <string name="servers_detail">جزئیات سرور</string>
-    <string name="servers_delete">حذف</string>
 
     <string name="sources_empty">هنوز منبعی اضافه نشده است.</string>
     <string name="sources_add">افزودن منبع</string>
@@ -59,6 +64,11 @@
     <string name="settings_dns">DNS</string>
     <string name="settings_dns_remote">حل نام از طریق پروکسی (پیشنهادی)</string>
     <string name="settings_dns_local">استفاده از حل‌کنندهٔ سیستم</string>
+    <string name="settings_smart">اتصال هوشمند</string>
+    <string name="settings_auto_select">انتخاب و تعویض خودکار سرور</string>
+    <string name="settings_auto_select_desc">هنگام اتصال بهترین سرور تست‌شده انتخاب می‌شود و اگر تونل قطع شود، برنامه خودش سرور بعدی را امتحان می‌کند.</string>
+    <string name="settings_auto_test">تست خودکار سرورهای جدید</string>
+    <string name="settings_auto_test_desc">بعد از به‌روزرسانی منابع، یک تست کوتاه سرعت اجرا می‌شود.</string>
     <string name="settings_routing">مسیریابی</string>
     <string name="settings_lan_direct">آدرس‌های خصوصی/شبکهٔ محلی مستقیم بروند</string>
     <string name="settings_about">درباره</string>
@@ -78,5 +88,7 @@
     <string name="error_core_missing">هستهٔ sing-box (فایل libbox.aar) در این بیلد وجود ندارد.</string>
     <string name="error_config">خطای تنظیمات: %1$s</string>
     <string name="error_start">شروع تونل ناموفق بود: %1$s</string>
+    <string name="error_no_working_profile">هیچ سرور سالمی پیدا نشد.</string>
+    <string name="server_switched">به «%1$s» تغییر کرد</string>
     <string name="error_unsupported_link">لینک پشتیبانی نمی‌شود: %1$s</string>
 </resources>

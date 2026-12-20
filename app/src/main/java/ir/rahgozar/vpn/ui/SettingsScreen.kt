@@ -44,6 +44,8 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     val lanDirect by Store.lanDirect.collectAsState()
     val dnsThroughProxy by Store.dnsThroughProxy.collectAsState()
     val allowBypass by Store.allowBypass.collectAsState()
+    val autoSelect by Store.autoSelect.collectAsState()
+    val autoTest by Store.autoTest.collectAsState()
     val logs by TunnelState.logs.collectAsState()
 
     var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
@@ -89,6 +91,20 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             title = stringResource(R.string.settings_bypass),
             checked = allowBypass,
             onCheckedChange = { Store.setAllowBypass(it) },
+        )
+
+        SectionTitle(stringResource(R.string.settings_smart))
+        SwitchRow(
+            title = stringResource(R.string.settings_auto_select),
+            subtitle = stringResource(R.string.settings_auto_select_desc),
+            checked = autoSelect,
+            onCheckedChange = { Store.setAutoSelect(it) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_auto_test),
+            subtitle = stringResource(R.string.settings_auto_test_desc),
+            checked = autoTest,
+            onCheckedChange = { Store.setAutoTest(it) },
         )
 
         SectionTitle(stringResource(R.string.settings_dns))

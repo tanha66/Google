@@ -17,15 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,37 +37,85 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.SpeedTester
 import ir.rahgozar.vpn.net.SubscriptionRepository
+import ir.rahgozar.vpn.service.RahgozarVpnService
+import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.launch
+import java.util.Locale
+
+private const val TEST_BATCH = 30
+private const val AUTO_TEST_BATCH = 15
 
 @Composable
 fun ServersScreen() {
     val profiles by Store.profiles.collectAsState()
     val selectedId by Store.selectedId.collectAsState()
     val refreshing by Store.refreshing.collectAsState()
+    val testing by SpeedTester.testing.collectAsState()
+    val tested by SpeedTester.done.collectAsState()
+    val testTotal by SpeedTester.total.collectAsState()
+    val status by TunnelState.status.collectAsState()
+    val autoTest by Store.autoTest.collectAsState()
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var filter by remember { mutableStateOf("") }
+    var healthyOnly by remember { mutableStateOf(false) }
 
-    val filtered = remember(profiles, filter) {
-        if (filter.isBlank()) {
-            profiles
+    val visible = remember(profiles, filter, healthyOnly) {
+        val base = if (healthyOnly) {
+            profiles.filter { !it.dead && it.tested }
         } else {
-            profiles.filter { profile ->
+            profiles
+        }
+        val matching = if (filter.isBlank()) {
+            base
+        } else {
+            base.filter { profile ->
                 profile.name.contains(filter, ignoreCase = true) ||
                     profile.server.contains(filter, ignoreCase = true) ||
                     profile.protocol.contains(filter, ignoreCase = true)
             }
+        }
+        Store.rankedProfiles(matching)
+    }
+
+    val connected = status == TunnelState.Status.CONNECTED || status == TunnelState.Status.CONNECTING
+
+    fun runTests(limit: Int) {
+        if (testing) {
+            SpeedTester.cancel()
+            return
+        }
+        if (connected) {
+            Store.showMessage(context.getString(R.string.servers_test_needs_disconnect))
+            return
+        }
+        val candidates = Store.testCandidates(limit)
+        if (candidates.isEmpty()) {
+            Store.showMessage(context.getString(R.string.servers_empty))
+            return
+        }
+        scope.launch {
+            SpeedTester.testBatch(candidates) { profile, outcome ->
+                Store.updateProfile(
+                    profile.copy(
+                        latencyMs = outcome.latencyMs,
+                        speedKbps = outcome.speedKbps,
+                        dead = !outcome.ok,
+                        testedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+            Store.showMessage(context.getString(R.string.servers_test_done, candidates.size))
         }
     }
 
@@ -90,6 +140,9 @@ fun ServersScreen() {
                     scope.launch {
                         val count = SubscriptionRepository.updateAll()
                         Store.showMessage(context.getString(R.string.servers_count, count))
+                        if (autoTest && count > 0) {
+                            runTests(AUTO_TEST_BATCH)
+                        }
                     }
                 },
             ) {
@@ -101,15 +154,56 @@ fun ServersScreen() {
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.servers_count, filtered.size),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Spacer(Modifier.height(10.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { runTests(TEST_BATCH) },
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                if (testing) {
+                    Text(stringResource(R.string.servers_test_stop))
+                } else {
+                    Text(stringResource(R.string.servers_test))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                if (testing) {
+                    LinearProgressIndicator(
+                        progress = if (testTotal > 0) tested.toFloat() / testTotal else 0f,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.servers_test_progress, tested, testTotal),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.servers_count, visible.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.servers_healthy_only),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = healthyOnly, onCheckedChange = { healthyOnly = it })
+        }
+
         Spacer(Modifier.height(8.dp))
 
-        if (filtered.isEmpty()) {
+        if (visible.isEmpty()) {
             Text(
                 text = stringResource(R.string.servers_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -122,11 +216,16 @@ fun ServersScreen() {
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(items = filtered, key = { it.id }) { profile ->
+                items(items = visible, key = { it.id }) { profile ->
                     ServerRow(
                         profile = profile,
                         selected = profile.id == selectedId,
-                        onSelect = { Store.setSelected(profile) },
+                        onSelect = {
+                            Store.setSelected(profile)
+                            if (status == TunnelState.Status.CONNECTED) {
+                                RahgozarVpnService.reload(context)
+                            }
+                        },
                     )
                 }
             }
@@ -136,8 +235,11 @@ fun ServersScreen() {
 
 @Composable
 private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
+    val accent = when {
+        profile.dead -> MaterialTheme.colorScheme.error
+        profile.tested && profile.latencyMs > 0 -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Card(
         modifier = Modifier
@@ -165,12 +267,18 @@ private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit)
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = profile.protocol + " · " + profile.server + ":" + profile.port,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = resultLine(profile),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
                 )
             }
             if (selected) {
@@ -179,16 +287,25 @@ private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit)
                     contentDescription = stringResource(R.string.servers_selected),
                     tint = MaterialTheme.colorScheme.primary,
                 )
-            } else {
-                TextButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(profile.link))
-                        Store.showMessage(context.getString(R.string.servers_copied))
-                    },
-                ) {
-                    Text(stringResource(R.string.servers_copy))
-                }
             }
         }
     }
+}
+
+@Composable
+private fun resultLine(profile: Profile): String {
+    if (profile.dead) return stringResource(R.string.servers_dead)
+    if (!profile.tested || profile.latencyMs <= 0) return stringResource(R.string.servers_untested)
+    val latency = stringResource(R.string.servers_latency, profile.latencyMs)
+    return if (profile.speedKbps > 0) {
+        "${latency} · ${speedText(profile.speedKbps)}"
+    } else {
+        latency
+    }
+}
+
+private fun speedText(kbps: Int): String = if (kbps >= 1000) {
+    String.format(Locale.US, "%.1f Mbps", kbps / 1000.0)
+} else {
+    String.format(Locale.US, "%d kbps", kbps)
 }

@@ -24,6 +24,8 @@ object Store {
     private const val KEY_PROFILES = "profiles"
     private const val KEY_SOURCES = "sources"
     private const val KEY_SOURCES_INITIALIZED = "sources_initialized"
+    private const val KEY_AUTO_SELECT = "auto_select"
+    private const val KEY_AUTO_TEST = "auto_test"
 
     private lateinit var prefs: SharedPreferences
 
@@ -39,6 +41,8 @@ object Store {
     val dnsThroughProxy = MutableStateFlow(true)
     val lanDirect = MutableStateFlow(true)
     val dnsServer = MutableStateFlow("1.1.1.1")
+    val autoSelect = MutableStateFlow(true)
+    val autoTest = MutableStateFlow(true)
 
     fun isReady(): Boolean = ::prefs.isInitialized
 
@@ -52,6 +56,8 @@ object Store {
         dnsThroughProxy.value = prefs.getBoolean(KEY_DNS_THROUGH_PROXY, true)
         lanDirect.value = prefs.getBoolean(KEY_LAN_DIRECT, true)
         dnsServer.value = prefs.getString(KEY_DNS_SERVER, "1.1.1.1") ?: "1.1.1.1"
+        autoSelect.value = prefs.getBoolean(KEY_AUTO_SELECT, true)
+        autoTest.value = prefs.getBoolean(KEY_AUTO_TEST, true)
 
         profiles.value = readProfiles(prefs.getString(KEY_PROFILES, null))
         val storedSources = readSources(prefs.getString(KEY_SOURCES, null))
@@ -92,6 +98,53 @@ object Store {
         }
         persistProfiles()
     }
+
+    /** Stores fresh test metadata for one server. */
+    fun updateProfile(profile: Profile) {
+        val current = profiles.value
+        if (current.none { it.id == profile.id }) return
+        profiles.value = current.map { if (it.id == profile.id) profile else it }
+        persistProfiles()
+    }
+
+    fun markDead(profile: Profile?, dead: Boolean) {
+        val target = profile ?: return
+        val current = profiles.value.firstOrNull { it.id == target.id } ?: return
+        if (current.dead == dead) return
+        updateProfile(current.copy(dead = dead))
+    }
+
+    /**
+     * Working servers first, then by measured download speed, then by latency.
+     */
+    fun rankedProfiles(list: List<Profile> = profiles.value): List<Profile> = list.sortedWith(
+        compareBy<Profile>(
+            { it.dead },
+            { !it.tested },
+            { it.speedKbps <= 0 },
+            { -it.speedKbps },
+            { if (it.latencyMs <= 0) Int.MAX_VALUE else it.latencyMs },
+            { it.name },
+        ),
+    )
+
+    fun bestProfile(): Profile? = rankedProfiles().firstOrNull { !it.dead }
+        ?: rankedProfiles().firstOrNull()
+
+    fun nextBestProfile(currentId: String?): Profile? =
+        rankedProfiles().firstOrNull { it.id != currentId }
+
+    /** Untested servers first, then the good ones; never the ones already known bad. */
+    fun testCandidates(limit: Int): List<Profile> = profiles.value
+        .sortedWith(
+            compareBy<Profile>(
+                { it.tested },
+                { it.dead },
+                { -it.speedKbps },
+            ),
+        )
+        .filter { !it.dead || it.tested }
+        .take(limit)
 
     fun removeProfile(profile: Profile) {
         profiles.value = profiles.value.filterNot { it.id == profile.id }
@@ -210,6 +263,16 @@ object Store {
     fun setLanDirect(value: Boolean) {
         lanDirect.value = value
         prefs.edit().putBoolean(KEY_LAN_DIRECT, value).apply()
+    }
+
+    fun setAutoSelect(value: Boolean) {
+        autoSelect.value = value
+        prefs.edit().putBoolean(KEY_AUTO_SELECT, value).apply()
+    }
+
+    fun setAutoTest(value: Boolean) {
+        autoTest.value = value
+        prefs.edit().putBoolean(KEY_AUTO_TEST, value).apply()
     }
 
     fun setDnsServer(value: String) {

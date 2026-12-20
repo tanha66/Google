@@ -1,0 +1,170 @@
+package ir.rahgozar.vpn.net
+
+import android.util.Log
+import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.libbox.OverrideOptions
+import ir.rahgozar.vpn.config.ConfigBuilder
+import ir.rahgozar.vpn.core.StubPlatform
+import ir.rahgozar.vpn.core.TestCommandHandler
+import ir.rahgozar.vpn.data.Profile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+
+/**
+ * Measures how a single configuration behaves: first the time to first byte
+ * through the proxy, then a short download to estimate the usable speed.
+ *
+ * Each measurement runs its own temporary sing-box instance with a SOCKS
+ * inbound, so it measures the real proxy instead of guessing from a ping.
+ * Instances are never run while the VPN tunnel is up (the core is shared).
+ */
+object SpeedTester {
+
+    private const val TAG = "SpeedTester"
+    private const val CONNECT_TIMEOUT_MS = 5000
+    private const val SPEED_BYTES = 1_200_000
+    private const val SPEED_BUDGET_MS = 3000L
+
+    private val latencyTargets = listOf(
+        "http://cp.cloudflare.com/generate_204",
+        "http://www.gstatic.com/generate_204",
+        "http://connectivitycheck.gstatic.com/generate_204",
+    )
+
+    private val speedTargets = listOf(
+        "https://speed.cloudflare.com/__down?bytes=1500000",
+        "https://cachefly.cachefly.net/1mb.test",
+    )
+
+    val testing = MutableStateFlow(false)
+    val done = MutableStateFlow(0)
+    val total = MutableStateFlow(0)
+
+    @Volatile
+    private var cancelled = false
+
+    private val platform by lazy { StubPlatform() }
+    private val runLock = Any()
+
+    class Outcome(
+        val latencyMs: Int,
+        val speedKbps: Int,
+        val ok: Boolean,
+        val error: String?,
+    )
+
+    fun cancel() {
+        cancelled = true
+    }
+
+    suspend fun testBatch(
+        targets: List<Profile>,
+        onResult: (Profile, Outcome) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        if (testing.value) return@withContext
+        testing.value = true
+        cancelled = false
+        total.value = targets.size
+        done.value = 0
+        try {
+            for (profile in targets) {
+                if (cancelled) break
+                val outcome = try {
+                    testOne(profile)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "test failed for ${profile.name}", t)
+                    Outcome(-1, -1, false, t.message ?: t.javaClass.simpleName)
+                }
+                onResult(profile, outcome)
+                done.value += 1
+            }
+        } finally {
+            testing.value = false
+        }
+    }
+
+    private fun testOne(profile: Profile): Outcome = synchronized(runLock) {
+        val outbound = LinkParser.parse(profile.link, "", 0)?.outbound
+            ?: return Outcome(-1, -1, false, "unsupported link")
+
+        val port = freePort()
+        val config = ConfigBuilder.buildProxyOnly(outbound, port)
+        val server = Libbox.newCommandServer(TestCommandHandler, platform)
+            ?: return Outcome(-1, -1, false, "core refused to start")
+
+        try {
+            server.start()
+            server.startOrReloadService(config, OverrideOptions())
+            if (!awaitPort(port, 4000)) {
+                return Outcome(-1, -1, false, "proxy did not start")
+            }
+
+            var latency = -1
+            var reachable = false
+            for (url in latencyTargets) {
+                val target = Probe.Target.parse(url) ?: continue
+                val result = runCatching {
+                    Probe.fetch(port, target, connectTimeoutMs = CONNECT_TIMEOUT_MS)
+                }.getOrNull() ?: continue
+                if (result.status in 200..399) {
+                    latency = result.latencyMs
+                    reachable = true
+                    break
+                }
+            }
+            if (!reachable) {
+                return Outcome(-1, -1, false, "no response")
+            }
+
+            var kbps = -1
+            for (url in speedTargets) {
+                val target = Probe.Target.parse(url) ?: continue
+                val result = runCatching {
+                    Probe.fetch(
+                        port,
+                        target,
+                        connectTimeoutMs = CONNECT_TIMEOUT_MS,
+                        maxBytes = SPEED_BYTES,
+                        budgetMs = SPEED_BUDGET_MS,
+                    )
+                }.getOrNull() ?: continue
+                if (result.status in 200..399 && result.bytes > 40_000 && result.elapsedMs > 50) {
+                    // bits / millisecond == kbit / second
+                    kbps = (result.bytes.toLong() * 8 / result.elapsedMs).toInt()
+                    break
+                }
+            }
+
+            return Outcome(latency, kbps, true, null)
+        } finally {
+            runCatching { server.closeService() }
+            runCatching { server.close() }
+        }
+    }
+
+    private fun freePort(): Int = try {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+    } catch (t: Throwable) {
+        10808
+    }
+
+    private fun awaitPort(port: Int, timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                Socket().use {
+                    it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 250)
+                    return true
+                }
+            } catch (t: Throwable) {
+                Thread.sleep(60)
+            }
+        }
+        return false
+    }
+}

@@ -31,6 +31,55 @@ object ConfigBuilder {
         return build(parsed.outbound, options)
     }
 
+    /**
+     * Configuration used by the speed tester: a local SOCKS inbound instead of
+     * the tun, so the core can be exercised without the VPN permission.
+     */
+    fun buildProxyOnly(outbound: JSONObject, socksPort: Int): String {
+        val config = JSONObject()
+        config.put(
+            "log",
+            JSONObject().apply {
+                put("level", "error")
+                put("timestamp", false)
+            },
+        )
+        config.put(
+            "inbounds",
+            JSONArray().put(
+                JSONObject().apply {
+                    put("type", "socks")
+                    put("tag", "socks-in")
+                    put("listen", "127.0.0.1")
+                    put("listen_port", socksPort)
+                },
+            ),
+        )
+        config.put(
+            "outbounds",
+            JSONArray().apply {
+                put(outbound)
+                put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
+            },
+        )
+        config.put(
+            "route",
+            JSONObject().apply {
+                put(
+                    "rules",
+                    JSONArray().put(
+                        JSONObject().apply {
+                            put("ip_is_private", true)
+                            put("outbound", TAG_DIRECT)
+                        },
+                    ),
+                )
+                put("final", LinkParser.TAG_PROXY)
+            },
+        )
+        return config.toString()
+    }
+
     fun build(outbound: JSONObject, options: Options): String {
         val dnsAddress = options.dnsServer.ifBlank { "1.1.1.1" }
 

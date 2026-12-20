@@ -142,19 +142,22 @@ object LocalDns : LocalDNSTransport {
     @TargetApi(Build.VERSION_CODES.Q)
     private fun query(ctx: ExchangeContext, family: String, domain: String) {
         val target = network() ?: throw IllegalStateException("no network available")
+        val signal = CancellationSignal()
         val latch = CountDownLatch(1)
         val failure = AtomicReference<Throwable>()
         val rcode = AtomicInteger(-1)
         val answers = AtomicReference<List<InetAddress>>(emptyList())
+        ctx.onCancel { runCatching { signal.cancel() } }
         DnsResolver.getInstance().query(
             target,
             domain,
-            0,
+            if (family == "ip6") DnsResolver.TYPE_AAAA else DnsResolver.TYPE_A,
             executor,
-            object : DnsResolver.Callback<Collection<InetAddress>> {
-                override fun onAnswer(answer: Collection<InetAddress>, code: Int) {
+            signal,
+            object : DnsResolver.Callback<List<InetAddress>> {
+                override fun onAnswer(answer: List<InetAddress>, code: Int) {
                     rcode.set(code)
-                    answers.set(answer.toList())
+                    answers.set(answer)
                     latch.countDown()
                 }
 

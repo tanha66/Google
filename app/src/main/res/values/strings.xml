@@ -20,6 +20,8 @@
     <string name="action_disconnect">Disconnect</string>
     <string name="home_no_profile">No server selected.\nGo to the Servers tab and update your sources.</string>
     <string name="home_selected">Selected server</string>
+    <string name="home_update_sources">Download servers</string>
+    <string name="home_preparing">Downloading and testing…</string>
     <string name="home_core">Core: sing-box %1$s</string>
     <string name="home_uptime">Uptime %1$s</string>
     <string name="home_hint_github">Sources are read straight from GitHub. Add your own subscription links in the Sources tab.</string>
@@ -41,6 +43,7 @@
     <string name="servers_testing_country">Testing %1$s servers…</string>
     <string name="servers_no_country_server">No working server was found for %1$s</string>
     <string name="servers_healthy_only">Working servers only</string>
+    <string name="servers_no_match">No server matches the current filter.</string>
     <string name="servers_dead">Failed</string>
     <string name="servers_untested">Not tested yet</string>
     <string name="servers_latency">%1$d ms</string>
@@ -74,7 +77,8 @@
     <string name="settings_bypass">Allow bypass (ignore VPN for some apps)</string>
     <string name="settings_dns">DNS</string>
     <string name="settings_dns_remote">Resolve through the proxy (recommended)</string>
-    <string name="settings_dns_local">Use the system resolver</string>
+    <string name="settings_dns_server">Remote DNS server</string>
+    <string name="settings_dns_server_hint">https://1.1.1.1/dns-query for DoH, tls://1.1.1.1 for DoT, tcp://1.1.1.1, or a plain address for UDP. Well known public resolvers are switched to DoH automatically.</string>
     <string name="settings_smart">Smart connection</string>
     <string name="settings_auto_select">Pick and switch servers automatically</string>
     <string name="settings_auto_select_desc">On connect the best measured server is used; if the tunnel dies the app moves to the next one.</string>

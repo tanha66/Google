@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,8 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,13 +50,16 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     status: TunnelState.Status,
+    preparing: Boolean,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onUpdateSources: () -> Unit,
 ) {
     val profiles by Store.profiles.collectAsState()
     val selectedId by Store.selectedId.collectAsState()
     val message by TunnelState.message.collectAsState()
     val connectedSince by TunnelState.connectedSince.collectAsState()
+    val coreVersion = remember { Core.version() }
 
     val profile = remember(profiles, selectedId) { profiles.firstOrNull { it.id == selectedId } }
 
@@ -155,6 +161,24 @@ fun HomeScreen(
                         text = stringResource(R.string.home_no_profile),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = onUpdateSources,
+                        enabled = !preparing,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        if (preparing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.home_preparing))
+                        } else {
+                            Text(stringResource(R.string.home_update_sources))
+                        }
+                    }
                 } else {
                     Text(text = profile.name, style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(4.dp))
@@ -180,7 +204,7 @@ fun HomeScreen(
         Spacer(Modifier.height(20.dp))
 
         Text(
-            text = stringResource(R.string.home_core, Core.version()),
+            text = stringResource(R.string.home_core, coreVersion),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -277,14 +277,28 @@ object SubscriptionFetcher {
         return links.toList()
     }
 
+    private val linkStart = Regex(
+        "(?i)\\b(?:vless|vmess|trojan|ss|hysteria2|hy2|hysteria|hy|tuic|anytls)://",
+    )
+
+    /**
+     * Extracts every link from a list. Lists come as one link per line, as a
+     * single line of space separated links, and sometimes wrapped in quotes or
+     * commas; a link may itself contain commas (an `alpn` list for example), so
+     * the text is cut at the start of the next link instead of at separators.
+     */
     private fun collect(content: String, into: MutableSet<String>) {
         for (line in content.lineSequence()) {
-            val candidate = line.trim().trim(',', '"', '\'', ' ')
-            if (schemes.any { candidate.startsWith(it, ignoreCase = true) }) {
-                into.add(candidate)
+            val starts = linkStart.findAll(line).map { it.range.first }.toList()
+            for ((index, start) in starts.withIndex()) {
+                val end = starts.getOrNull(index + 1) ?: line.length
+                val candidate = line.substring(start, end).trim { it in EDGE_CHARS }.toString()
+                if (candidate.length > candidate.indexOf("://") + 3) into.add(candidate)
             }
         }
     }
+
+    private const val EDGE_CHARS = " \t\r\n,;\"'[]{}()<>"
 
     fun isSupportedScheme(link: String): Boolean =
         schemes.any { link.startsWith(it, ignoreCase = true) }

@@ -18,6 +18,8 @@
     <string name="action_disconnect">قطع اتصال</string>
     <string name="home_no_profile">سروری انتخاب نشده است.\nبه تب سرورها برو و منابع را به‌روزرسانی کن.</string>
     <string name="home_selected">سرور انتخاب‌شده</string>
+    <string name="home_update_sources">دریافت سرورها</string>
+    <string name="home_preparing">در حال دریافت و تست…</string>
     <string name="home_core">هسته: sing-box %1$s</string>
     <string name="home_uptime">مدت اتصال: %1$s</string>
     <string name="home_hint_github">کانفیگ‌ها مستقیم از گیت‌هاب خوانده می‌شوند. لینک سابسکریپشن خودت را در تب منابع اضافه کن.</string>
@@ -38,6 +40,7 @@
     <string name="servers_testing_country">در حال تست سرورهای %1$s…</string>
     <string name="servers_no_country_server">برای %1$s سرور سالمی پیدا نشد</string>
     <string name="servers_healthy_only">فقط سرورهای سالم</string>
+    <string name="servers_no_match">هیچ سروری با فیلتر فعلی هم‌خوانی ندارد.</string>
     <string name="servers_dead">ناموفق</string>
     <string name="servers_untested">هنوز تست نشده</string>
     <string name="servers_latency">%1$d میلی‌ثانیه</string>
@@ -69,7 +72,8 @@
     <string name="settings_bypass">اجازهٔ عبور (نادیده گرفتن VPN برای برخی برنامه‌ها)</string>
     <string name="settings_dns">DNS</string>
     <string name="settings_dns_remote">حل نام از طریق پروکسی (پیشنهادی)</string>
-    <string name="settings_dns_local">استفاده از حل‌کنندهٔ سیستم</string>
+    <string name="settings_dns_server">سرور DNS راه دور</string>
+    <string name="settings_dns_server_hint">برای DoH بنویسید https://1.1.1.1/dns-query، برای DoT بنویسید tls://1.1.1.1، برای TCP بنویسید tcp://1.1.1.1 و برای UDP فقط نشانی را وارد کنید. نشانی‌های عمومی شناخته‌شده خودکار به DoH تبدیل می‌شوند.</string>
     <string name="settings_smart">اتصال هوشمند</string>
     <string name="settings_auto_select">انتخاب و تعویض خودکار سرور</string>
     <string name="settings_auto_select_desc">هنگام اتصال بهترین سرور تست‌شده انتخاب می‌شود و اگر تونل قطع شود، برنامه خودش سرور بعدی را امتحان می‌کند.</string>

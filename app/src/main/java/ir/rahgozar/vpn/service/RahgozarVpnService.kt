@@ -127,6 +127,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         TunnelState.log("starting ${profile.protocol} ${profile.server}:${profile.port}")
 
         scope.launch {
+            var failure: Throwable? = null
             try {
                 if (!SpeedTester.awaitIdle(TEST_WAIT_MS)) {
                     fail(getString(R.string.servers_test_needs_disconnect))
@@ -135,21 +136,30 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
                 Core.checkConfig(config)
                 val server = Libbox.newCommandServer(this@RahgozarVpnService, platform)
                     ?: throw IllegalStateException("core refused to create a command server")
-                server.start()
-                commandServer = server
-                server.startOrReloadService(config, OverrideOptions())
+                try {
+                    server.start()
+                    server.startOrReloadService(config, OverrideOptions())
+                    commandServer = server
+                } catch (t: Throwable) {
+                    // Never leak a half started core: it owns the tun device.
+                    runCatching { server.close() }
+                    throw t
+                }
                 onConnected(profile)
             } catch (t: Throwable) {
                 Log.e(TAG, "unable to start the tunnel", t)
-                if (Store.autoSelect.value) {
-                    busy = false
-                    Store.markDead(profile, true)
-                    switchToNext(profile, t.message ?: "error", restart = true)
-                } else {
-                    fail(getString(R.string.error_start, t.message ?: t.toString()))
-                }
+                failure = t
             } finally {
                 busy = false
+            }
+            // The hand-off happens after the flag is released: a nested start
+            // sets it again and must not be overwritten on the way out.
+            val error = failure ?: return@launch
+            if (Store.autoSelect.value) {
+                Store.markDead(profile, true)
+                switchToNext(profile, error.message ?: "error", restart = true)
+            } else {
+                fail(getString(R.string.error_start, error.message ?: error.toString()))
             }
         }
     }
@@ -160,6 +170,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
      */
     private fun pickProfile(): Profile? {
         val selected = Store.selectedProfile()
+        if (!Store.autoSelect.value) return selected
         if (selected != null && !selected.dead) return selected
         val best = Store.bestProfile()
         if (best != null && best.id != selected?.id) {
@@ -343,20 +354,27 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
     /**
      * A real end to end check: this request is *not* protected, so it travels
-     * through the tun device and the proxy, exactly like app traffic.
+     * through the tun device and the proxy, exactly like app traffic. Several
+     * targets are tried because some of them are filtered on some networks.
      */
-    private fun probeTunnel(): Boolean = try {
-        val connection = URL(HEALTH_URL).openConnection() as HttpURLConnection
-        connection.connectTimeout = HEALTH_TIMEOUT_MS
-        connection.readTimeout = HEALTH_TIMEOUT_MS
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = "GET"
-        connection.setRequestProperty("User-Agent", "Rahgozar/1.0")
-        val code = connection.responseCode
-        connection.disconnect()
-        code in 200..399
-    } catch (t: Throwable) {
-        false
+    private fun probeTunnel(): Boolean {
+        for (url in HEALTH_URLS) {
+            try {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = HEALTH_TIMEOUT_MS
+                connection.readTimeout = HEALTH_TIMEOUT_MS
+                connection.instanceFollowRedirects = false
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("User-Agent", "Rahgozar/1.0")
+                connection.setRequestProperty("Cache-Control", "no-cache")
+                val code = connection.responseCode
+                connection.disconnect()
+                if (code in 200..399) return true
+            } catch (t: Throwable) {
+                // try the next target
+            }
+        }
+        return false
     }
 
     // ------------------------------------------------- CommandServerHandler
@@ -402,12 +420,21 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     companion object {
         private const val TAG = "RahgozarVpn"
 
-        private const val HEALTH_URL = "http://cp.cloudflare.com/generate_204"
         private const val HEALTH_INTERVAL_MS = 15_000L
-        private const val HEALTH_TIMEOUT_MS = 6_000
+        private const val HEALTH_TIMEOUT_MS = 5_000
         private const val HEALTH_FAILURES = 2
         private const val MAX_AUTO_SWITCHES = 8
-        private const val TEST_WAIT_MS = 15_000L
+        private const val TEST_WAIT_MS = 12_000L
+
+        /**
+         * Ordered by reachability on filtered networks: Cloudflare is often
+         * throttled, so it must not be the only health target.
+         */
+        private val HEALTH_URLS = listOf(
+            "http://www.gstatic.com/generate_204",
+            "http://connectivitycheck.gstatic.com/generate_204",
+            "http://cp.cloudflare.com/generate_204",
+        )
 
         const val ACTION_START = "ir.rahgozar.vpn.action.START"
         const val ACTION_STOP = "ir.rahgozar.vpn.action.STOP"

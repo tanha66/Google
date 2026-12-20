@@ -117,7 +117,7 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             OutlinedTextField(
                 value = dnsField,
                 onValueChange = { dnsField = it },
-                label = { Text("DNS") },
+                label = { Text(stringResource(R.string.settings_dns_server)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
@@ -127,6 +127,11 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
                 Text(stringResource(R.string.sources_save))
             }
         }
+        Text(
+            text = stringResource(R.string.settings_dns_server_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         SectionTitle(stringResource(R.string.settings_routing))
         SwitchRow(

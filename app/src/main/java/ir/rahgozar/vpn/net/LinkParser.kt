@@ -4,7 +4,7 @@ import android.util.Base64
 import ir.rahgozar.vpn.data.Profile
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLDecoder
+import java.io.ByteArrayOutputStream
 
 /**
  * Turns a share link (vless://, vmess://, trojan://, ss://, hysteria2://, tuic://)
@@ -45,7 +45,6 @@ object LinkParser {
         val uuid = parts.userInfo
         if (uuid.isEmpty()) return null
         val params = parts.params
-        val network = (params["type"] ?: "tcp").lowercase()
         val security = (params["security"] ?: "none").lowercase()
 
         val outbound = JSONObject().apply {
@@ -55,11 +54,12 @@ object LinkParser {
             put("server_port", parts.port)
             put("uuid", uuid)
             val flow = params["flow"]
-            if (!flow.isNullOrEmpty() && (network == "tcp" || network == "raw")) {
+            if (!flow.isNullOrEmpty() && (security == "tls" || security == "reality" || security == "xtls")) {
                 put("flow", flow)
             }
-            if (network == "tcp" || network == "raw") {
-                put("packet_encoding", "xudp")
+            val packetEncoding = params["packetEncoding"] ?: params["packet_encoding"]
+            if (packetEncoding == "xudp" || packetEncoding == "packetaddr") {
+                put("packet_encoding", packetEncoding)
             }
             transport(params, parts.host)?.let { put("transport", it) }
             if (security == "tls" || security == "reality" || security == "xtls") {
@@ -82,7 +82,8 @@ object LinkParser {
         val network = json.optString("net", "tcp").ifEmpty { "tcp" }
         val headerHost = json.optString("host")
         val path = json.optString("path")
-        val tlsEnabled = json.optString("tls").equals("tls", true)
+        val tlsValue = json.optString("tls").lowercase()
+        val tlsEnabled = tlsValue == "tls" || tlsValue == "1" || tlsValue == "true"
         val sni = json.optString("sni").ifEmpty { headerHost }
 
         val params = HashMap<String, String>()
@@ -226,6 +227,11 @@ object LinkParser {
             put("server", parts.host)
             put("server_port", parts.port)
             put("password", password)
+            serverPorts(params)?.let { ports ->
+                put("server_ports", ports)
+                val hop = (params["hop-interval"] ?: params["hop_interval"])?.toIntOrNull()
+                if (hop != null && hop > 0) put("hop_interval", "${hop}s")
+            }
             val obfs = params["obfs"]
             if (!obfs.isNullOrEmpty() && obfs != "none") {
                 put(
@@ -274,7 +280,8 @@ object LinkParser {
 
     private fun parseAnyTls(raw: String, source: String, index: Int): Parsed? {
         val parts = split(raw, 443) ?: return null
-        val password = parts.userInfo.substringAfterLast(':', parts.userInfo)
+        // The whole user info is the password: it may itself contain a colon.
+        val password = parts.userInfo
         if (password.isEmpty()) return null
         val outbound = JSONObject().apply {
             put("type", "anytls")
@@ -315,8 +322,9 @@ object LinkParser {
             }
             val obfs = params["obfs"]
             if (!obfs.isNullOrEmpty() && !obfs.equals("none", ignoreCase = true)) {
+                // sing-box expects the obfuscation password here, not the type.
                 val obfsPassword = params["obfsparam"] ?: params["obfs-password"] ?: ""
-                put("obfs", obfsPassword.ifEmpty { obfs })
+                if (obfsPassword.isNotEmpty()) put("obfs", obfsPassword)
             }
 
             val paramsWithAlpn = HashMap(params)
@@ -473,6 +481,25 @@ object LinkParser {
         }
     }
 
+    /** `mport=1000-2000,3000` becomes the `server_ports` list sing-box expects. */
+    private fun serverPorts(params: Map<String, String>): JSONArray? {
+        val raw = params["mport"] ?: params["ports"] ?: return null
+        val list = JSONArray()
+        for (part in raw.split(',')) {
+            val entry = part.trim()
+            if (entry.isEmpty()) continue
+            if (entry.contains('-')) {
+                val from = entry.substringBefore('-').trim().toIntOrNull() ?: continue
+                val to = entry.substringAfter('-').trim().toIntOrNull() ?: continue
+                if (from in 1..65535 && to in from..65535) list.put("$from:$to")
+            } else {
+                val port = entry.toIntOrNull() ?: continue
+                if (port in 1..65535) list.put("$port:$port")
+            }
+        }
+        return if (list.length() > 0) list else null
+    }
+
     private fun looksLikeSsCredentials(value: String): Boolean {
         if (!value.contains(':')) return false
         val method = value.substringBefore(':')
@@ -480,10 +507,26 @@ object LinkParser {
             method.all { it.isLetterOrDigit() || it == '-' || it == '_' }
     }
 
-    private fun decode(value: String): String = try {
-        URLDecoder.decode(value, "UTF-8")
-    } catch (t: Throwable) {
-        value
+    private fun decode(value: String): String {
+        if (!value.contains('%')) return value
+        val out = ByteArrayOutputStream(value.length)
+        var index = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            if (codePoint == '%'.code && index + 2 < value.length) {
+                val hex = value.substring(index + 1, index + 3).toIntOrNull(16)
+                if (hex != null) {
+                    out.write(hex)
+                    index += 3
+                    continue
+                }
+            }
+            // '+' is a literal character in a share link password, not a space.
+            val bytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
+            out.write(bytes, 0, bytes.size)
+            index += Character.charCount(codePoint)
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
     }
 
     private fun decodeBase64(value: String): String? {

@@ -7,7 +7,8 @@
 
 - منابع: فایل خام گیت‌هاب، صفحهٔ مخزن (`github.com/user/repo`)، لینک سابسکریپشن معمولی و Base64
 - رابط کاربری دوزبانه (فارسی/انگلیسی) و راست‌به‌چپ
-- DNS از داخل تونل هدایت و hijack می‌شود (بدون نشتی)
+- DNS از داخل تونل هدایت و hijack می‌شود (بدون نشتی)؛ کوئری‌ها به‌صورت DoH از پروکسی
+  رد می‌شوند و نام خود سرور با حل‌کنندهٔ دستگاه روی شبکهٔ فیزیکی پیدا می‌شود
 - **انتخاب بر اساس کشور**: سرورها بر اساس پرچم/کد کشور گروه‌بندی می‌شوند؛ روی پرچم
   بزن، برنامه خودش بهترین سرور آن کشور را انتخاب و وصل می‌کند
 - **منابع مقاوم**: دانلود با چند آینهٔ جایگزین (jsDelivr، gitmirror، githack، ghproxy) و
@@ -16,6 +17,8 @@
   `Hysteria`، `TUIC`، `AnyTLS`
 - **تست سرعت داخل برنامه**: هر کانفیگ واقعاً از طریق پروکسی خودش آزمایش می‌شود
   (تأخیر + سرعت دانلود) و فقط سرورهای سالم و سریع در صدر فهرست می‌آیند
+- **شروع آسان**: در اولین اجرا فهرست سرورها خودکار دانلود و چند سرور تست می‌شود؛ دکمهٔ
+  «دریافت سرورها» در صفحهٔ اصلی و کلید «فقط سرورهای سالم» در تب سرورها کار را ساده می‌کند
 - **اتصال هوشمند**: اگر سروری انتخاب نکرده باشید برنامه خودش بهترین سرور تست‌شده را
   برمی‌دارد و اگر تونل قطع شود، خودکار روی سرور بعدی می‌رود
 - بدون تبلیغ، بدون آنالیتیکس، بدون سرور واسط
@@ -104,10 +107,13 @@ tunnels traffic through the [sing-box](https://github.com/SagerNet/sing-box) cor
   TUIC and AnyTLS
 - Built-in speed tester: every configuration is measured for real through its own proxy
   (latency and download rate), so only working, fast servers float to the top
+- Easy start: the first launch downloads the server lists and measures a batch by itself,
+  the home screen has a "download servers" button, and the server tab can hide failures
 - Smart connect: with nothing selected the app uses the best measured server, and when the
   tunnel dies it moves to the next working configuration by itself
-- Bilingual UI (Persian/English, RTL aware), DNS hijacked inside the tunnel, no ads, no
-  analytics, no middlebox servers
+- Bilingual UI (Persian/English, RTL aware), DNS hijacked inside the tunnel and sent as
+  DoH through the proxy (the proxy's own name is resolved by the device on the physical
+  network), no ads, no analytics, no middlebox servers
 
 ## Build
 

@@ -10,7 +10,9 @@ import org.json.JSONObject
  *
  * Everything is created client side: the tun inbound, the proxy outbound that
  * came from the share link, a fail-closed default route and DNS that is hijacked
- * from the tun and resolved through the proxy.
+ * from the tun. DNS has two servers: the proxy one (encrypted, through the
+ * tunnel) and the device one (the physical network, see LocalDns) that is only
+ * used to resolve the proxy server's own domain.
  */
 object ConfigBuilder {
 
@@ -18,11 +20,21 @@ object ConfigBuilder {
     private const val DNS_DIRECT = "dns-direct"
     private const val DNS_PROXY = "dns-proxy"
 
+    /** Used when the user did not pick a DNS server. */
+    const val DEFAULT_DNS = "https://1.1.1.1/dns-query"
+
     class Options(
         val ipv6: Boolean,
         val dnsThroughProxy: Boolean,
         val lanDirect: Boolean,
         val dnsServer: String,
+    )
+
+    private class DnsTarget(
+        val type: String,
+        val server: String,
+        val port: Int,
+        val path: String,
     )
 
     fun build(link: String, options: Options): String {
@@ -35,7 +47,11 @@ object ConfigBuilder {
      * Configuration used by the speed tester: a local SOCKS inbound instead of
      * the tun, so the core can be exercised without the VPN permission.
      */
-    fun buildProxyOnly(outbound: JSONObject, socksPort: Int): String {
+    fun buildProxyOnly(
+        outbound: JSONObject,
+        socksPort: Int,
+        dnsServer: String = DEFAULT_DNS,
+    ): String {
         val config = JSONObject()
         config.put(
             "log",
@@ -44,6 +60,7 @@ object ConfigBuilder {
                 put("timestamp", false)
             },
         )
+        config.put("dns", dnsOptions(dnsServer, remoteFinal = true))
         config.put(
             "inbounds",
             JSONArray().put(
@@ -75,32 +92,13 @@ object ConfigBuilder {
                     ),
                 )
                 put("final", LinkParser.TAG_PROXY)
+                put("default_domain_resolver", DNS_DIRECT)
             },
         )
         return config.toString()
     }
 
     fun build(outbound: JSONObject, options: Options): String {
-        val dnsAddress = options.dnsServer.ifBlank { "1.1.1.1" }
-
-        val servers = JSONArray()
-        servers.put(
-            JSONObject().apply {
-                put("type", "udp")
-                put("tag", DNS_DIRECT)
-                put("server", dnsAddress)
-                put("detour", TAG_DIRECT)
-            },
-        )
-        servers.put(
-            JSONObject().apply {
-                put("type", "udp")
-                put("tag", DNS_PROXY)
-                put("server", dnsAddress)
-                put("detour", LinkParser.TAG_PROXY)
-            },
-        )
-
         val address = JSONArray()
         address.put("${TunSpec.IPV4_ADDRESS}/${TunSpec.IPV4_PREFIX}")
         if (options.ipv6) {
@@ -138,11 +136,11 @@ object ConfigBuilder {
         )
         config.put(
             "dns",
-            JSONObject().apply {
-                put("servers", servers)
-                put("final", if (options.dnsThroughProxy) DNS_PROXY else DNS_DIRECT)
-                put("strategy", "prefer_ipv4")
-            },
+            dnsOptions(
+                options.dnsServer,
+                remoteFinal = options.dnsThroughProxy,
+                ipv4Only = !options.ipv6,
+            ),
         )
         config.put(
             "inbounds",
@@ -173,4 +171,93 @@ object ConfigBuilder {
         )
         return config.toString(2)
     }
+
+    private fun dnsOptions(
+        dnsServer: String,
+        remoteFinal: Boolean,
+        ipv4Only: Boolean = false,
+    ): JSONObject {
+        val servers = JSONArray()
+        // The device resolver, pinned to the physical network. It resolves the
+        // proxy server's domain and is the only option that keeps working when
+        // public resolvers are filtered.
+        servers.put(
+            JSONObject().apply {
+                put("type", "local")
+                put("tag", DNS_DIRECT)
+            },
+        )
+        servers.put(serverJson(parseDnsTarget(dnsServer), DNS_PROXY, LinkParser.TAG_PROXY))
+        return JSONObject().apply {
+            put("servers", servers)
+            put("final", if (remoteFinal) DNS_PROXY else DNS_DIRECT)
+            // Without an IPv6 address on the tun an AAAA answer can only hang.
+            put("strategy", if (ipv4Only) "ipv4_only" else "prefer_ipv4")
+        }
+    }
+
+    private fun serverJson(target: DnsTarget, tag: String, detour: String): JSONObject =
+        JSONObject().apply {
+            put("type", target.type)
+            put("tag", tag)
+            put("server", target.server)
+            if (target.port > 0) put("server_port", target.port)
+            if (target.type == "https" && target.path.isNotEmpty()) put("path", target.path)
+            put("detour", detour)
+        }
+
+    /**
+     * Accepts `https://host/dns-query` (DoH), `tls://host` (DoT), `quic://host`,
+     * `tcp://host`, `udp://host` and plain addresses. Well known public
+     * resolvers are upgraded to DoH, which survives DNS filtering far better
+     * than plain UDP/53.
+     */
+    private fun parseDnsTarget(raw: String): DnsTarget {
+        val value = raw.trim().ifEmpty { DEFAULT_DNS }
+        if (value.contains("://")) {
+            val scheme = value.substringBefore("://").lowercase()
+            val rest = value.substringAfter("://")
+            val authority = rest.substringBefore('/')
+            val path = rest.substringAfter('/', "")
+            val (host, port) = splitHostPort(authority)
+            if (host.isEmpty()) return DnsTarget("udp", "1.1.1.1", 0, "")
+            return when (scheme) {
+                "https", "doh" ->
+                    DnsTarget("https", host, port, "/" + path.ifEmpty { "dns-query" })
+
+                "tls", "dot" -> DnsTarget("tls", host, port, "")
+                "quic", "doq" -> DnsTarget("quic", host, port, "")
+                "tcp" -> DnsTarget("tcp", host, port, "")
+                else -> DnsTarget("udp", host, port, "")
+            }
+        }
+        val (host, port) = splitHostPort(value)
+        if (host.isEmpty()) return DnsTarget("udp", "1.1.1.1", 0, "")
+        return if (host.lowercase() in DOH_PROVIDERS) {
+            DnsTarget("https", host, port, "/dns-query")
+        } else {
+            DnsTarget("udp", host, port, "")
+        }
+    }
+
+    private fun splitHostPort(value: String): Pair<String, Int> {
+        val trimmed = value.trim()
+        if (trimmed.startsWith("[")) {
+            val host = trimmed.substringAfter('[').substringBefore(']')
+            val port = trimmed.substringAfter("]:", "").toIntOrNull() ?: 0
+            return host to port
+        }
+        val colon = trimmed.lastIndexOf(':')
+        if (colon > 0 && trimmed.indexOf(':') == colon) {
+            val port = trimmed.substring(colon + 1).toIntOrNull()
+            if (port != null) return trimmed.substring(0, colon) to port
+        }
+        return trimmed to 0
+    }
+
+    private val DOH_PROVIDERS = setOf(
+        "1.1.1.1", "1.0.0.1", "1.1.1.2", "1.1.1.3",
+        "8.8.8.8", "8.8.4.4",
+        "9.9.9.9", "149.112.112.112",
+    )
 }

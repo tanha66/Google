@@ -89,7 +89,7 @@ class AndroidPlatform(
 
     // ---- unsupported hooks ----------------------------------------------
 
-    override fun localDNSTransport(): LocalDNSTransport? = null
+    override fun localDNSTransport(): LocalDNSTransport? = LocalDns
 
     override fun findConnectionOwner(
         ipProtocol: Int,

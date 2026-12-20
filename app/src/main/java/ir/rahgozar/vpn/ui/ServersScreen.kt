@@ -93,24 +93,6 @@ fun ServersScreen(onConnect: () -> Unit) {
 
     val connected = status == TunnelState.Status.CONNECTED || status == TunnelState.Status.CONNECTING
 
-    // One pass over the list keeps the grid cheap to recompose.
-    val groups = remember(profiles) {
-        val buckets = LinkedHashMap<String, MutableList<Profile>>()
-        for (profile in profiles) {
-            val iso = Countries.isoOf(profile.name)
-            buckets.getOrPut(iso) { ArrayList() }.add(profile)
-        }
-        buckets.map { (iso, list) ->
-            val ordered = Store.rankedProfiles(list)
-            val bestWorking = ordered.firstOrNull { it.tested && !it.dead }
-            CountryGroup(iso, list, bestWorking, ordered.firstOrNull())
-        }.sortedWith(
-            compareByDescending<CountryGroup> { it.bestWorking != null }
-                .thenByDescending { it.bestWorking?.speedKbps ?: -1 }
-                .thenByDescending { it.profiles.size },
-        )
-    }
-
     val visible = remember(profiles, filter, healthyOnly) {
         val base = if (healthyOnly) profiles.filter { !it.dead && it.tested } else profiles
         val matching = if (filter.isBlank()) {
@@ -125,16 +107,26 @@ fun ServersScreen(onConnect: () -> Unit) {
         Store.rankedProfiles(matching)
     }
 
-    fun recordOutcome(profile: Profile, outcome: SpeedTester.Outcome) {
-        Store.updateProfile(
-            profile.copy(
-                latencyMs = outcome.latencyMs,
-                speedKbps = outcome.speedKbps,
-                dead = !outcome.ok,
-                testedAt = System.currentTimeMillis(),
-            ),
+    // One pass over the visible list keeps the grid cheap to recompose.
+    val groups = remember(visible) {
+        val buckets = LinkedHashMap<String, MutableList<Profile>>()
+        for (profile in visible) {
+            val iso = Countries.isoOf(profile.name)
+            buckets.getOrPut(iso) { ArrayList() }.add(profile)
+        }
+        buckets.map { (iso, list) ->
+            val ordered = Store.rankedProfiles(list)
+            val bestWorking = ordered.firstOrNull { it.tested && !it.dead }
+            CountryGroup(iso, list, bestWorking, ordered.firstOrNull())
+        }.sortedWith(
+            compareByDescending<CountryGroup> { it.bestWorking != null }
+                .thenByDescending { it.bestWorking?.speedKbps ?: -1 }
+                .thenByDescending { it.profiles.size },
         )
     }
+
+    fun recordOutcome(profile: Profile, outcome: SpeedTester.Outcome) =
+        SpeedTester.record(profile, outcome)
 
     fun runTests(targets: List<Profile>, onFinished: () -> Unit = {}) {
         if (connected) {
@@ -315,6 +307,15 @@ fun ServersScreen(onConnect: () -> Unit) {
         if (profiles.isEmpty()) {
             Text(
                 text = stringResource(R.string.servers_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+
+        if (visible.isEmpty()) {
+            Text(
+                text = stringResource(R.string.servers_no_match),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

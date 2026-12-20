@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Very small persistence layer: SharedPreferences + observable state.
@@ -34,13 +35,14 @@ object Store {
     /** Bumped when the built-in source list changes; user sources are kept. */
     private const val SOURCES_VERSION = 2
 
+    /** Keep in sync with [ir.rahgozar.vpn.config.ConfigBuilder.DEFAULT_DNS]. */
+    private const val DEFAULT_DNS_SERVER = "https://1.1.1.1/dns-query"
+
     private lateinit var prefs: SharedPreferences
     private lateinit var dir: File
 
     private val disk = Executors.newSingleThreadExecutor()
-
-    @Volatile
-    private var pendingWrite = false
+    private val pendingProfiles = AtomicReference<List<Profile>?>(null)
 
     val profiles = MutableStateFlow<List<Profile>>(emptyList())
     val sources = MutableStateFlow<List<Source>>(emptyList())
@@ -53,7 +55,7 @@ object Store {
     val allowBypass = MutableStateFlow(false)
     val dnsThroughProxy = MutableStateFlow(true)
     val lanDirect = MutableStateFlow(true)
-    val dnsServer = MutableStateFlow("1.1.1.1")
+    val dnsServer = MutableStateFlow(DEFAULT_DNS_SERVER)
     val autoSelect = MutableStateFlow(true)
     val autoTest = MutableStateFlow(true)
 
@@ -70,7 +72,7 @@ object Store {
         allowBypass.value = prefs.getBoolean(KEY_ALLOW_BYPASS, false)
         dnsThroughProxy.value = prefs.getBoolean(KEY_DNS_THROUGH_PROXY, true)
         lanDirect.value = prefs.getBoolean(KEY_LAN_DIRECT, true)
-        dnsServer.value = prefs.getString(KEY_DNS_SERVER, "1.1.1.1") ?: "1.1.1.1"
+        dnsServer.value = prefs.getString(KEY_DNS_SERVER, DEFAULT_DNS_SERVER) ?: DEFAULT_DNS_SERVER
         autoSelect.value = prefs.getBoolean(KEY_AUTO_SELECT, true)
         autoTest.value = prefs.getBoolean(KEY_AUTO_TEST, true)
 
@@ -79,7 +81,10 @@ object Store {
         if (!prefs.getBoolean(KEY_SOURCES_INITIALIZED, false)) {
             // First launch: seed a few public GitHub lists the user can remove.
             sources.value = defaultSources()
-            prefs.edit().putBoolean(KEY_SOURCES_INITIALIZED, true).apply()
+            prefs.edit()
+                .putBoolean(KEY_SOURCES_INITIALIZED, true)
+                .putInt(KEY_SOURCES_VERSION, SOURCES_VERSION)
+                .apply()
             persistSources()
         } else {
             sources.value = storedSources
@@ -149,16 +154,18 @@ object Store {
     fun nextBestProfile(currentId: String?): Profile? =
         rankedProfiles().firstOrNull { it.id != currentId }
 
-    /** Untested servers first, then the good ones; never the ones already known bad. */
+    /**
+     * Untested servers first, then the measured ones, best first. Known bad
+     * servers come last, so they are only retested when nothing else is left.
+     */
     fun testCandidates(limit: Int): List<Profile> = profiles.value
         .sortedWith(
             compareBy<Profile>(
-                { it.tested },
                 { it.dead },
+                { it.tested },
                 { -it.speedKbps },
             ),
         )
-        .filter { !it.dead || it.tested }
         .take(limit)
 
     fun removeProfile(profile: Profile) {
@@ -170,15 +177,20 @@ object Store {
         persistProfiles()
     }
 
+    /**
+     * Test results arrive one by one; only the newest snapshot is written so a
+     * batch of measurements does not serialize the whole list dozens of times.
+     */
     private fun persistProfiles() {
-        pendingWrite = true
+        pendingProfiles.set(profiles.value)
         disk.execute {
-            if (!pendingWrite) return@execute
-            pendingWrite = false
-            val array = JSONArray()
-            for (profile in profiles.value) array.put(profile.toJson())
-            runCatching { File(dir, PROFILES_FILE).writeText(array.toString()) }
-            prefs.edit().remove(KEY_PROFILES).apply()
+            val snapshot = pendingProfiles.getAndSet(null)
+            if (snapshot != null) {
+                val array = JSONArray()
+                for (profile in snapshot) array.put(profile.toJson())
+                runCatching { File(dir, PROFILES_FILE).writeText(array.toString()) }
+                prefs.edit().remove(KEY_PROFILES).apply()
+            }
         }
     }
 
@@ -286,8 +298,13 @@ object Store {
         val version = prefs.getInt(KEY_SOURCES_VERSION, 1)
         if (version >= SOURCES_VERSION) return
         val legacyIds = setOf("barry-far", "mahdibland", "epodonios", "raydikal", "solispirit", "aliilapro")
+        val previous = sources.value.associateBy { it.id }
         val custom = sources.value.filterNot { it.id in legacyIds }
-        sources.value = defaultSources() + custom
+        val builtIn = defaultSources().map { source ->
+            val old = previous[source.id]
+            if (old != null) source.copy(enabled = old.enabled) else source
+        }
+        sources.value = builtIn + custom
         prefs.edit().putInt(KEY_SOURCES_VERSION, SOURCES_VERSION).apply()
         persistSources()
     }
@@ -330,7 +347,7 @@ object Store {
     }
 
     fun setDnsServer(value: String) {
-        val trimmed = value.trim().ifBlank { "1.1.1.1" }
+        val trimmed = value.trim().ifBlank { DEFAULT_DNS_SERVER }
         dnsServer.value = trimmed
         prefs.edit().putString(KEY_DNS_SERVER, trimmed).apply()
     }

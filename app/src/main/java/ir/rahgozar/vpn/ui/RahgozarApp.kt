@@ -22,14 +22,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.SpeedTester
 import ir.rahgozar.vpn.net.SubscriptionRepository
 import ir.rahgozar.vpn.service.TunnelState
+import kotlinx.coroutines.launch
+
+private const val FIRST_RUN_TEST_BATCH = 12
 
 @Composable
 fun RahgozarApp(
@@ -41,16 +46,39 @@ fun RahgozarApp(
     val status by TunnelState.status.collectAsState()
     val notice by Store.lastMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var preparing by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
 
-    LaunchedEffect(Unit) {
-        // A fresh install has no servers yet: pull the built-in lists once.
-        if (Store.profiles.value.isEmpty() && Store.sources.value.any { it.enabled }) {
+    suspend fun loadServers() {
+        if (Store.refreshing.value) return
+        preparing = true
+        try {
             val count = SubscriptionRepository.updateAll()
-            if (count > 0) {
-                Store.showMessage(context.getString(R.string.servers_count, count))
+            Store.showMessage(context.getString(R.string.servers_count, count))
+            if (count > 0 && Store.autoTest.value) {
+                SpeedTester.testBatch(Store.testCandidates(FIRST_RUN_TEST_BATCH)) { profile, outcome ->
+                    SpeedTester.record(profile, outcome)
+                }
             }
+            // Nothing selected yet: pick the best measured server so the home
+            // screen is ready for a single tap.
+            if (count > 0 && Store.selectedProfile() == null) {
+                Store.bestProfile()?.let { Store.setSelected(it) }
+            }
+        } catch (t: Throwable) {
+            Store.showMessage(t.message ?: t.javaClass.simpleName)
+        } finally {
+            preparing = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // A fresh install has no servers yet: pull the built-in lists once and
+        // measure a few of them, so the first "Connect" has a real candidate.
+        if (Store.profiles.value.isEmpty() && Store.sources.value.any { it.enabled }) {
+            loadServers()
         }
     }
 
@@ -99,7 +127,14 @@ fun RahgozarApp(
                 .padding(innerPadding),
         ) {
             when (tab) {
-                0 -> HomeScreen(status = status, onConnect = onConnect, onDisconnect = onDisconnect)
+                0 -> HomeScreen(
+                    status = status,
+                    preparing = preparing,
+                    onConnect = onConnect,
+                    onDisconnect = onDisconnect,
+                    onUpdateSources = { scope.launch { loadServers() } },
+                )
+
                 1 -> ServersScreen(onConnect = onConnect)
                 2 -> SourcesScreen()
                 else -> SettingsScreen(onLanguageChanged = onLanguageChanged)

@@ -16,6 +16,10 @@ import kotlinx.coroutines.withContext
 object SubscriptionRepository {
 
     private const val MAX_PROFILES = 4_000
+
+    /** Source name used for links the user pasted instead of a subscription. */
+    private const val MANUAL_SOURCE = "manual"
+
     private const val MAX_PER_COUNTRY = 60
 
     suspend fun updateAll(): Int = withContext(Dispatchers.IO) {
@@ -25,6 +29,7 @@ object SubscriptionRepository {
         try {
             val previous = Store.profiles.value.associateBy { it.link }
             val collected = LinkedHashMap<String, Profile>()
+            val endpoints = HashSet<String>()
             for (source in Store.sources.value) {
                 if (!source.enabled) continue
                 try {
@@ -35,10 +40,10 @@ object SubscriptionRepository {
                             if (collected.containsKey(link)) continue
                             val parsed = LinkParser.parse(link, source.name, collected.size) ?: continue
                             val profile = parsed.profile
-                            val key = profile.protocol + "|" + profile.server + "|" + profile.port
-                            if (collected.containsKey(key)) continue
+                            val endpoint = profile.protocol + "|" + profile.server + "|" + profile.port
+                            if (!endpoints.add(endpoint)) continue
                             val known = previous[link]
-                            collected[key] = if (known != null) {
+                            collected[link] = if (known != null) {
                                 profile.copy(
                                     latencyMs = known.latencyMs,
                                     speedKbps = known.speedKbps,
@@ -63,7 +68,16 @@ object SubscriptionRepository {
                 }
             }
             if (collected.isNotEmpty()) {
-                Store.setProfiles(cap(collected.values.toList()))
+                // Links pasted by hand belong to no source, so a refresh would
+                // otherwise drop them.
+                val merged = ArrayList(collected.values)
+                val known = merged.mapTo(HashSet()) { it.link }
+                for (profile in previous.values) {
+                    if (profile.source == MANUAL_SOURCE && profile.link !in known) {
+                        merged.add(profile)
+                    }
+                }
+                Store.setProfiles(cap(merged))
             }
             imported
         } finally {
@@ -72,7 +86,7 @@ object SubscriptionRepository {
     }
 
     suspend fun importLink(link: String): Boolean = withContext(Dispatchers.IO) {
-        val parsed = LinkParser.parse(link, "manual", Store.profiles.value.size) ?: return@withContext false
+        val parsed = LinkParser.parse(link, MANUAL_SOURCE, Store.profiles.value.size) ?: return@withContext false
         val current = Store.profiles.value
         if (current.any { it.link == link }) return@withContext true
         Store.setProfiles(current + parsed.profile)

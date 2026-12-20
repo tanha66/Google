@@ -4,6 +4,7 @@ import android.content.Context
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.SetupOptions
 import ir.rahgozar.vpn.BuildConfig
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -74,8 +75,30 @@ object Core {
 
     /**
      * Throws if the generated configuration is not accepted by the core.
+     *
+     * `Libbox.checkConfig` builds the core without a [PlatformInterface], so the
+     * `local` DNS transport this app relies on is unknown to it. The local
+     * server is therefore swapped for a plain UDP one in the copy that gets
+     * validated; every other field is checked as usual.
      */
     fun checkConfig(config: String) {
-        Libbox.checkConfig(config)
+        Libbox.checkConfig(withoutLocalDns(config))
+    }
+
+    private fun withoutLocalDns(config: String): String = try {
+        val root = JSONObject(config)
+        val servers = root.optJSONObject("dns")?.optJSONArray("servers")
+        if (servers != null) {
+            for (index in 0 until servers.length()) {
+                val server = servers.optJSONObject(index) ?: continue
+                if (server.optString("type") == "local") {
+                    server.put("type", "udp")
+                    server.put("server", "1.1.1.1")
+                }
+            }
+        }
+        root.toString()
+    } catch (t: Throwable) {
+        config
     }
 }

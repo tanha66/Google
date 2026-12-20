@@ -23,7 +23,7 @@ import io.nekohasekai.libbox.Notification as LibboxNotification
  */
 class StubPlatform : PlatformInterface {
 
-    override fun localDNSTransport(): LocalDNSTransport? = null
+    override fun localDNSTransport(): LocalDNSTransport? = LocalDns
 
     override fun usePlatformAutoDetectInterfaceControl(): Boolean = false
 

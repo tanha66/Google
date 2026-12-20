@@ -7,12 +7,13 @@ import ir.rahgozar.vpn.config.ConfigBuilder
 import ir.rahgozar.vpn.core.StubPlatform
 import ir.rahgozar.vpn.core.TestCommandHandler
 import ir.rahgozar.vpn.data.Profile
+import ir.rahgozar.vpn.data.Store
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -30,7 +31,7 @@ import java.net.Socket
 object SpeedTester {
 
     private const val TAG = "SpeedTester"
-    private const val CONNECT_TIMEOUT_MS = 5000
+    private const val CONNECT_TIMEOUT_MS = 4000
     private const val SPEED_BYTES = 1_200_000
     private const val SPEED_BUDGET_MS = 3000L
 
@@ -76,9 +77,14 @@ object SpeedTester {
         onResult: (Profile, Outcome) -> Unit,
         onFinished: (Int) -> Unit = {},
     ) {
-        if (testing.value || targets.isEmpty()) return
+        if (targets.isEmpty()) return
+        if (!testing.compareAndSet(expect = false, update = true)) return
         scope.launch {
-            testBatch(targets, onResult)
+            try {
+                runBatch(targets, onResult)
+            } finally {
+                testing.value = false
+            }
             onFinished(targets.size)
         }
     }
@@ -90,19 +96,32 @@ object SpeedTester {
         val error: String?,
     )
 
+    /** Writes a measurement back into the profile list. */
+    fun record(profile: Profile, outcome: Outcome) {
+        Store.updateProfile(
+            profile.copy(
+                latencyMs = outcome.latencyMs,
+                speedKbps = outcome.speedKbps,
+                dead = !outcome.ok,
+                testedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     fun cancel() {
         cancelled = true
     }
 
     /**
      * The core is a process wide singleton, so the VPN cannot start while a
-     * measurement still owns it. Cancels the run and waits for it to unwind.
+     * measurement still owns it. Cancels the run and waits for it to unwind;
+     * the running probe aborts at the next step, within one socket timeout.
      */
     suspend fun awaitIdle(timeoutMs: Long): Boolean {
         cancel()
         val deadline = System.currentTimeMillis() + timeoutMs
         while (testing.value && System.currentTimeMillis() < deadline) {
-            delay(100)
+            delay(50)
         }
         return !testing.value
     }
@@ -111,35 +130,42 @@ object SpeedTester {
         targets: List<Profile>,
         onResult: (Profile, Outcome) -> Unit,
     ) = withContext(Dispatchers.IO) {
-        if (testing.value) return@withContext
-        testing.value = true
-        cancelled = false
-        total.value = targets.size
-        done.value = 0
+        if (targets.isEmpty()) return@withContext
+        if (!testing.compareAndSet(expect = false, update = true)) return@withContext
         try {
-            for (profile in targets) {
-                if (cancelled) break
-                val outcome = try {
-                    testOne(profile)
-                } catch (t: Throwable) {
-                    Log.w(TAG, "test failed for ${profile.name}", t)
-                    Outcome(-1, -1, false, t.message ?: t.javaClass.simpleName)
-                }
-                onResult(profile, outcome)
-                done.value += 1
-            }
+            runBatch(targets, onResult)
         } finally {
             testing.value = false
         }
     }
 
+    private fun runBatch(targets: List<Profile>, onResult: (Profile, Outcome) -> Unit) {
+        cancelled = false
+        total.value = targets.size
+        done.value = 0
+        for (profile in targets) {
+            if (cancelled) break
+            val outcome = try {
+                testOne(profile)
+            } catch (t: Throwable) {
+                Log.w(TAG, "test failed for ${profile.name}", t)
+                Outcome(-1, -1, false, t.message ?: t.javaClass.simpleName)
+            }
+            // A cancelled measurement says nothing about the server.
+            if (cancelled) break
+            onResult(profile, outcome)
+            done.value += 1
+        }
+    }
+
     private fun testOne(profile: Profile): Outcome {
         synchronized(runLock) {
+            if (cancelled) return Outcome(-1, -1, false, "cancelled")
             val outbound = LinkParser.parse(profile.link, "", 0)?.outbound
                 ?: return Outcome(-1, -1, false, "unsupported link")
 
             val port = freePort()
-            val config = ConfigBuilder.buildProxyOnly(outbound, port)
+            val config = ConfigBuilder.buildProxyOnly(outbound, port, Store.dnsServer.value)
             val server = Libbox.newCommandServer(TestCommandHandler, platform)
                 ?: return Outcome(-1, -1, false, "core refused to start")
 
@@ -153,6 +179,7 @@ object SpeedTester {
                 var latency = -1
                 var reachable = false
                 for (url in latencyTargets) {
+                    if (cancelled) return Outcome(-1, -1, false, "cancelled")
                     val target = Probe.Target.parse(url) ?: continue
                     val result = runCatching {
                         Probe.fetch(port, target, connectTimeoutMs = CONNECT_TIMEOUT_MS)
@@ -169,6 +196,7 @@ object SpeedTester {
 
                 var kbps = -1
                 for (url in speedTargets) {
+                    if (cancelled) return Outcome(-1, -1, false, "cancelled")
                     val target = Probe.Target.parse(url) ?: continue
                     val result = runCatching {
                         Probe.fetch(
@@ -203,6 +231,7 @@ object SpeedTester {
     private fun awaitPort(port: Int, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
+            if (cancelled) return false
             try {
                 val probe = Socket()
                 try {

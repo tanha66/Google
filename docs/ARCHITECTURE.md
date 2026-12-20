@@ -35,8 +35,8 @@ That target uses the `sagernet/gomobile` fork and emits Java bindings in the pac
   (`Libbox.setup`, `Libbox.newCommandServer`, `Libbox.checkConfig`, `Libbox.version`).
 * Go structs expose `getX()/setX()` pairs, which Kotlin sees as properties
   (`options.basePath = ...`).
-* Go interfaces (`PlatformInterface`, `CommandServerHandler`, `InterfaceUpdateListener`)
-  are plain Java interfaces that we implement in Kotlin.
+* Go interfaces (`PlatformInterface`, `CommandServerHandler`, `InterfaceUpdateListener`,
+  `LocalDNSTransport`) are plain Java interfaces that we implement in Kotlin.
 * Go `error` returns surface as exceptions.
 
 The pinned versions live in `.github/workflows/android.yml`
@@ -46,18 +46,23 @@ The pinned versions live in `.github/workflows/android.yml`
 
 ## Startup sequence
 
-1. `App.onCreate` → `Store.init` (preferences) and `Core.setup` (libbox `SetupOptions`:
-   base/working/temp dirs, log limits).
+1. `App.onCreate` → `Store.init` (preferences), `LocalDns.start` (tracks the physical
+   network so the local resolver never goes through the tunnel) and `Core.setup` (libbox
+   `SetupOptions`: base/working/temp dirs, log limits).
 2. UI asks `VpnService.prepare`, then starts the service.
 3. `RahgozarVpnService.startTunnel`:
+   * `SpeedTester.awaitIdle` — a running measurement owns the core, so it is cancelled
+     before the tunnel takes over,
    * `ConfigBuilder.build` from the selected profile,
-   * `Libbox.checkConfig` for an early, readable error,
+   * `Libbox.checkConfig` for an early, readable error (the `local` DNS server is swapped
+     for a UDP stub in the validated copy: `checkConfig` builds the core without a
+     `PlatformInterface`, so the platform transport does not exist there),
    * `Libbox.newCommandServer(this, platform)` + `start()`,
    * `startOrReloadService(config, OverrideOptions())`.
 4. Inside that call the core invokes `PlatformInterface.openTun`, which calls
    `VpnService.Builder.establish()` and returns the file descriptor.
 5. `PlatformInterface.startDefaultInterfaceMonitor` registers a
-   `ConnectivityManager.NetworkCallback`; every change is reported to the core with
+   `ConnectivityManager.NetworkCallback` for non-VPN networks; every change is reported to the core with
    `updateDefaultInterface(name, index, expensive, constrained)`, which lets the core bind
    its sockets to the physical interface (`route.auto_detect_interface`).
 
@@ -68,8 +73,8 @@ The pinned versions live in `.github/workflows/android.yml`
   "log": { "level": "warn", "timestamp": true },
   "dns": {
     "servers": [
-      { "type": "udp", "tag": "dns-direct", "server": "1.1.1.1", "detour": "direct" },
-      { "type": "udp", "tag": "dns-proxy",  "server": "1.1.1.1", "detour": "proxy"  }
+      { "type": "local", "tag": "dns-direct" },
+      { "type": "https", "tag": "dns-proxy", "server": "1.1.1.1", "path": "/dns-query", "detour": "proxy" }
     ],
     "final": "dns-proxy",
     "strategy": "prefer_ipv4"
@@ -99,11 +104,23 @@ Why these details:
 
 * **`hijack-dns`** — apps send DNS to `172.19.0.1` (set as the tun DNS server), sing-box
   answers it through `dns-proxy`, so queries cannot leak to the ISP resolver.
+* **`type: "local"` for `dns-direct`** — `LocalDns` implements libbox's
+  `LocalDNSTransport`. On Android 10+ queries go through `DnsResolver` pinned to the
+  physical (non-VPN) network, below that through `Network.getAllByName`; the plain
+  `InetAddress` resolver is only a last resort. This keeps the direct path out of the
+  tunnel, so resolving the proxy's own domain cannot loop.
+* **DoH for `dns-proxy`** — plain UDP/53 to a public resolver is filtered on many
+  networks, so the remote server is used over HTTPS through the proxy. Well known
+  addresses (`1.1.1.1`, `9.9.9.9`, …) are upgraded automatically; the field also accepts
+  `tls://` (DoT), `quic://` (DoQ), `tcp://` and `udp://`.
+* **`strategy`** — `prefer_ipv4`, or `ipv4_only` when the IPv6 setting is off: without an
+  IPv6 address on the tun an AAAA answer can only hang.
 * **`default_domain_resolver: dns-direct`** — the domain of the proxy server itself must be
   resolved *outside* the proxy, otherwise there is a chicken-and-egg problem.
 * **`auto_detect_interface` + `protect()`** — keeps the core's own sockets out of the tun,
   otherwise traffic would loop.
-* **No `local` DNS transport** — a system resolver inside a VPN with hijacked DNS loops.
+* **The speed tester uses the same DNS section** with a SOCKS inbound, so a measurement
+  fails for the same reasons a real connection would.
 
 ## Subscription handling
 

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">رهگذر</string>
+    <string name="app_tagline">گذری آزاد به اینترنت</string>
+
+    <string name="tab_home">خانه</string>
+    <string name="tab_servers">سرورها</string>
+    <string name="tab_sources">منابع</string>
+    <string name="tab_settings">تنظیمات</string>
+
+    <string name="status_stopped">قطع است</string>
+    <string name="status_connecting">در حال اتصال…</string>
+    <string name="status_connected">متصل</string>
+    <string name="status_stopping">در حال قطع…</string>
+    <string name="status_error">خطا</string>
+
+    <string name="action_connect">اتصال</string>
+    <string name="action_disconnect">قطع اتصال</string>
+    <string name="home_no_profile">سروری انتخاب نشده است.\nبه تب سرورها برو و منابع را به‌روزرسانی کن.</string>
+    <string name="home_selected">سرور انتخاب‌شده</string>
+    <string name="home_core">هسته: sing-box %1$s</string>
+    <string name="home_uptime">مدت اتصال: %1$s</string>
+    <string name="home_hint_github">کانفیگ‌ها مستقیم از گیت‌هاب خوانده می‌شوند. لینک سابسکریپشن خودت را در تب منابع اضافه کن.</string>
+
+    <string name="servers_empty">هنوز سروری نداری. به تب منابع برو و «به‌روزرسانی همه» را بزن.</string>
+    <string name="servers_refresh">به‌روزرسانی منابع</string>
+    <string name="servers_count">%1$d سرور</string>
+    <string name="servers_filter">جست‌وجو بر اساس نام، میزبان یا پروتکل</string>
+    <string name="servers_selected">انتخاب‌شده</string>
+    <string name="servers_use">انتخاب</string>
+    <string name="servers_copy">کپی لینک</string>
+    <string name="servers_copied">لینک کپی شد</string>
+    <string name="servers_detail">جزئیات سرور</string>
+    <string name="servers_delete">حذف</string>
+
+    <string name="sources_empty">هنوز منبعی اضافه نشده است.</string>
+    <string name="sources_add">افزودن منبع</string>
+    <string name="sources_update">به‌روزرسانی همه</string>
+    <string name="sources_updating">در حال دریافت…</string>
+    <string name="sources_name">نام (اختیاری)</string>
+    <string name="sources_url">آدرس گیت‌هاب یا لینک سابسکریپشن</string>
+    <string name="sources_save">ذخیره</string>
+    <string name="sources_cancel">انصراف</string>
+    <string name="sources_enabled">فعال</string>
+    <string name="sources_result">%1$d لینک از %2$s</string>
+    <string name="sources_error">خطا: %1$s</string>
+    <string name="sources_hint">می‌توانی لینک فایل خام، صفحهٔ یک مخزن (github.com/user/repo)، لینک سابسکریپشن، یا حتی یک لینک تک‌سرور (vless://، vmess://، trojan://، ss://، hysteria2://، tuic://) را بچسبانی. سابسکریپشن‌های Base64 خودکار باز می‌شوند.</string>
+    <string name="sources_remove">حذف</string>
+    <string name="sources_added">سرور اضافه شد</string>
+
+    <string name="settings_language">زبان</string>
+    <string name="settings_language_system">زبان سیستم</string>
+    <string name="settings_language_fa">فارسی</string>
+    <string name="settings_language_en">انگلیسی</string>
+    <string name="settings_network">شبکه</string>
+    <string name="settings_ipv6">عبور IPv6 از تونل</string>
+    <string name="settings_ipv6_desc">اگر شبکه‌ات با IPv6 مشکل پیدا می‌کند خاموشش کن.</string>
+    <string name="settings_bypass">اجازهٔ عبور (نادیده گرفتن VPN برای برخی برنامه‌ها)</string>
+    <string name="settings_dns">DNS</string>
+    <string name="settings_dns_remote">حل نام از طریق پروکسی (پیشنهادی)</string>
+    <string name="settings_dns_local">استفاده از حل‌کنندهٔ سیستم</string>
+    <string name="settings_routing">مسیریابی</string>
+    <string name="settings_lan_direct">آدرس‌های خصوصی/شبکهٔ محلی مستقیم بروند</string>
+    <string name="settings_about">درباره</string>
+    <string name="settings_version">نسخه %1$s</string>
+    <string name="settings_core_version">sing-box %1$s</string>
+    <string name="settings_logs">گزارش اتصال</string>
+    <string name="settings_clear_logs">پاک کردن</string>
+    <string name="settings_legal">این برنامه فقط ترافیک خودت را از سرورهایی که انتخاب می‌کنی عبور می‌دهد. مسئولیت رعایت قوانین محل زندگی‌ات با خودت است.</string>
+
+    <string name="notification_channel">اتصال</string>
+    <string name="notification_connecting">در حال اتصال…</string>
+    <string name="notification_connected">متصل · %1$s</string>
+    <string name="notification_disconnect">قطع</string>
+
+    <string name="error_no_vpn_permission">اجازهٔ VPN داده نشد.</string>
+    <string name="error_no_profile">اول یک سرور انتخاب کن.</string>
+    <string name="error_core_missing">هستهٔ sing-box (فایل libbox.aar) در این بیلد وجود ندارد.</string>
+    <string name="error_config">خطای تنظیمات: %1$s</string>
+    <string name="error_start">شروع تونل ناموفق بود: %1$s</string>
+    <string name="error_unsupported_link">لینک پشتیبانی نمی‌شود: %1$s</string>
+</resources>

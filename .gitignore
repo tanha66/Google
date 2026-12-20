@@ -1,0 +1,22 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Built native core (see app/libs/README.md)
+app/libs/*.aar
+!app/libs/README.md
+
+# Build outputs
+app/build/
+dist/
+*.apk
+*.aab
+*.keystore
+!debug.keystore

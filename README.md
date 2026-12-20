@@ -1,1 +1,115 @@
-# Google
+<div dir="rtl">
+
+# رهگذر (Rahgozar)
+
+یک کلاینت VPN اندرویدی متن‌باز که کانفیگ‌های خود را **مستقیم از گیت‌هاب** می‌خواند و ترافیک
+دستگاه را از طریق هستهٔ [sing-box](https://github.com/SagerNet/sing-box) عبور می‌دهد.
+
+- پروتکل‌ها: `VLESS` (با Reality و Vision)، `VMess`، `Trojan`، `Shadowsocks`، `Hysteria2`، `TUIC`
+- منابع: فایل خام گیت‌هاب، صفحهٔ مخزن (`github.com/user/repo`)، لینک سابسکریپشن معمولی و Base64
+- رابط کاربری دوزبانه (فارسی/انگلیسی) و راست‌به‌چپ
+- DNS از داخل تونل هدایت و hijack می‌شود (بدون نشتی)
+- بدون تبلیغ، بدون آنالیتیکس، بدون سرور واسط
+
+> این برنامه هیچ سروری ندارد و ترافیک شما را جمع نمی‌کند. هر سروری که انتخاب می‌کنید
+> می‌تواند ترافیک شما را ببیند؛ فقط به کانفیگ‌هایی اعتماد کنید که منبعش را می‌شناسید.
+
+## ساخت APK
+
+هستهٔ sing-box به‌صورت کتابخانهٔ بومی (`libbox.aar`) کامپایل می‌شود و داخل مخزن نگه داشته
+نمی‌شود. دو راه دارید:
+
+**۱) گیت‌هاب اکشنز (ساده‌ترین):** پس از push، ورک‌فلوی `Build` ابتدا هسته را می‌سازد و بعد
+APK را. فایل APK در بخش *Artifacts* با نام `rahgozar-apk` در دسترس است.
+
+**۲) ساخت محلی:** به Go 1.26+، JDK 17، Android SDK و NDK r28 نیاز دارید:
+
+```bash
+export ANDROID_HOME=~/Android/Sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108
+export JAVA_HOME=/path/to/jdk-17
+
+./scripts/build-apk.sh         # می‌سازد: app/build/outputs/apk/debug/app-debug.apk
+```
+
+اگر خودتان هسته را جدا می‌سازید:
+
+```bash
+./scripts/build-libbox.sh      # app/libs/libbox.aar
+```
+
+نسخهٔ هسته با متغیر محیطی `SING_BOX_VERSION` (پیش‌فرض `v1.14.10`) و نسخهٔ gomobile با
+`GOMOBILE_VERSION` (پیش‌فرض `v0.1.13`) قابل تغییر است.
+
+## استفاده
+
+1. تب **منابع**: یکی از لیست‌های عمومی از پیش تنظیم‌شده را روشن بگذارید یا لینک خودتان را
+   اضافه کنید، سپس «به‌روزرسانی همه» را بزنید.
+2. تب **سرورها**: یک سرور انتخاب کنید (جست‌وجو بر اساس نام/میزبان/پروتکل).
+3. تب **خانه**: دکمهٔ دایره‌ای را بزنید و اجازهٔ VPN را بدهید.
+
+تنظیمات مهم: عبور IPv6، DNS از طریق پروکسی، مسیریابی مستقیم آدرس‌های محلی، و «اجازهٔ عبور».
+
+## ساختار پروژه
+
+```
+app/src/main/java/ir/rahgozar/vpn/
+├── core/      پوستهٔ libbox: Setup، PlatformInterface، مانیتور اینترفیس پیش‌فرض، tun
+├── data/      مدل‌ها و ذخیره‌سازی (Profile، Source، Store)
+├── net/       دریافت سابسکریپشن، نرمال‌سازی لینک گیت‌هاب، پارس لینک‌های اشتراک
+├── config/    تولید کانفیگ JSON برای sing-box
+├── service/   VpnService + CommandServer + نوتیفیکیشن + وضعیت
+└── ui/        Compose (خانه، سرورها، منابع، تنظیمات)
+```
+
+جزئیات بیشتر در [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## مجوز
+
+کد این برنامه تحت **GPL-3.0-or-later** منتشر می‌شود، چون هستهٔ sing-box که به آن لینک می‌شود
+GPL-3.0 است. فایل [`LICENSE`](LICENSE) را ببینید.
+
+</div>
+
+---
+
+# Rahgozar (English)
+
+An open-source Android VPN client that reads its configuration **straight from GitHub** and
+tunnels traffic through the [sing-box](https://github.com/SagerNet/sing-box) core.
+
+- Protocols: VLESS (Reality/Vision), VMess, Trojan, Shadowsocks, Hysteria2, TUIC
+- Sources: raw GitHub files, repository pages (`github.com/user/repo`), plain and
+  base64 subscription links
+- Bilingual UI (Persian/English, RTL aware), DNS hijacked inside the tunnel, no ads, no
+  analytics, no middlebox servers
+
+## Build
+
+The native core (`libbox.aar`) is **not** committed. Either let the GitHub Actions workflow
+build everything (`rahgozar-apk` artifact), or build locally:
+
+```bash
+export ANDROID_HOME=~/Android/Sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108
+export JAVA_HOME=/path/to/jdk-17
+./scripts/build-apk.sh
+```
+
+Requires Go 1.26+, JDK 17, Android SDK and NDK r28. `SING_BOX_VERSION` (default `v1.14.10`)
+and `GOMOBILE_VERSION` (default `v0.1.13`) are configurable.
+
+## How it works
+
+1. `LinkParser` turns a share link into a sing-box outbound.
+2. `ConfigBuilder` wraps it in a full configuration: tun inbound, DNS hijacked from the
+   tun and resolved through the proxy, `auto_detect_interface` so the proxy's own sockets
+   stay outside the tunnel.
+3. `RahgozarVpnService` creates the VpnService tunnel, starts libbox's `CommandServer` and
+   hands over the configuration through `startOrReloadService`.
+4. `AndroidPlatform` implements libbox's `PlatformInterface`: it establishes the tun
+   device, protects sockets and reports the default network interface.
+
+## License
+
+**GPL-3.0-or-later** — required by the linked sing-box core. See [`LICENSE`](LICENSE).

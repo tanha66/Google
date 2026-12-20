@@ -115,4 +115,12 @@
     <string name="diag_traffic">ترافیک واقعی</string>
     <string name="diag_tunnel">تونل</string>
     <string name="settings_iran_direct">سایت‌ها و بانک‌های ایرانی مستقیم بروند (بدون VPN)</string>
+    <string name="settings_tls_fragment">تکه‌تکه کردن دست‌داد TLS</string>
+    <string name="settings_tls_fragment_desc">دست‌داد را به بسته‌های کوچک می‌شکند تا فیلتر SNI نتواند بخواند. داخل ایران روشن بماند.</string>
+    <string name="settings_warp">اتصال بدون کانفیگ</string>
+    <string name="settings_warp_desc">کلاودفلر WARP روی خود گوشی ثبت می‌شود: نه لینک، نه سرور، نه حساب کاربری.</string>
+    <string name="warp_add">افزودن WARP</string>
+    <string name="warp_adding">در حال ثبت…</string>
+    <string name="warp_added">WARP به لیست سرورها اضافه شد</string>
+    <string name="warp_failed">ثبت WARP نشد، اتصال اینترنت را بررسی کن</string>
 </resources>

@@ -122,4 +122,12 @@
     <string name="diag_traffic">Real traffic</string>
     <string name="diag_tunnel">Tunnel</string>
     <string name="settings_iran_direct">Iranian sites and banks go direct (no VPN)</string>
+    <string name="settings_tls_fragment">Break up the TLS handshake</string>
+    <string name="settings_tls_fragment_desc">Splits the handshake into small records so SNI filtering cannot read it. Leave it on inside Iran.</string>
+    <string name="settings_warp">Connection without a config</string>
+    <string name="settings_warp_desc">Cloudflare WARP is registered on the phone itself: no link, no server, no account.</string>
+    <string name="warp_add">Add WARP</string>
+    <string name="warp_adding">Registering…</string>
+    <string name="warp_added">WARP was added to the server list</string>
+    <string name="warp_failed">WARP registration failed, check the connection</string>
 </resources>

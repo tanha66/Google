@@ -23,6 +23,7 @@ object Store {
     private const val KEY_DNS_THROUGH_PROXY = "dns_through_proxy"
     private const val KEY_LAN_DIRECT = "lan_direct"
     private const val KEY_IRAN_DIRECT = "iran_direct"
+    private const val KEY_TLS_FRAGMENT = "tls_fragment"
     private const val KEY_DNS_SERVER = "dns_server"
     private const val KEY_SELECTED = "selected"
     private const val KEY_PROFILES = "profiles"
@@ -57,6 +58,7 @@ object Store {
     val dnsThroughProxy = MutableStateFlow(true)
     val lanDirect = MutableStateFlow(true)
     val iranDirect = MutableStateFlow(true)
+    val tlsFragment = MutableStateFlow(true)
     val dnsServer = MutableStateFlow(DEFAULT_DNS_SERVER)
     val autoSelect = MutableStateFlow(true)
     val autoTest = MutableStateFlow(true)
@@ -75,6 +77,7 @@ object Store {
         dnsThroughProxy.value = prefs.getBoolean(KEY_DNS_THROUGH_PROXY, true)
         lanDirect.value = prefs.getBoolean(KEY_LAN_DIRECT, true)
         iranDirect.value = prefs.getBoolean(KEY_IRAN_DIRECT, true)
+        tlsFragment.value = prefs.getBoolean(KEY_TLS_FRAGMENT, true)
         dnsServer.value = prefs.getString(KEY_DNS_SERVER, DEFAULT_DNS_SERVER) ?: DEFAULT_DNS_SERVER
         autoSelect.value = prefs.getBoolean(KEY_AUTO_SELECT, true)
         autoTest.value = prefs.getBoolean(KEY_AUTO_TEST, true)
@@ -360,6 +363,11 @@ object Store {
     fun setIranDirect(value: Boolean) {
         iranDirect.value = value
         prefs.edit().putBoolean(KEY_IRAN_DIRECT, value).apply()
+    }
+
+    fun setTlsFragment(value: Boolean) {
+        tlsFragment.value = value
+        prefs.edit().putBoolean(KEY_TLS_FRAGMENT, value).apply()
     }
 
     fun setAutoSelect(value: Boolean) {

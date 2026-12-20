@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.core.Core
 import ir.rahgozar.vpn.data.Store
 import ir.rahgozar.vpn.net.Diagnostics
+import ir.rahgozar.vpn.net.Warp
 import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.launch
 
@@ -50,6 +52,8 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     val allowBypass by Store.allowBypass.collectAsState()
     val autoSelect by Store.autoSelect.collectAsState()
     val autoTest by Store.autoTest.collectAsState()
+    val tlsFragment by Store.tlsFragment.collectAsState()
+    var addingWarp by remember { mutableStateOf(false) }
     val logs by TunnelState.logs.collectAsState()
 
     var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
@@ -57,6 +61,7 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     var stages by remember { mutableStateOf(emptyList<Diagnostics.Stage>()) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -151,6 +156,39 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             checked = lanDirect,
             onCheckedChange = { Store.setLanDirect(it) },
         )
+        SwitchRow(
+            title = stringResource(R.string.settings_tls_fragment),
+            subtitle = stringResource(R.string.settings_tls_fragment_desc),
+            checked = tlsFragment,
+            onCheckedChange = { Store.setTlsFragment(it) },
+        )
+
+        SectionTitle(stringResource(R.string.settings_warp))
+        Text(
+            text = stringResource(R.string.settings_warp_desc),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = !addingWarp,
+            onClick = {
+                addingWarp = true
+                scope.launch {
+                    val added = runCatching { Warp.add() }.getOrDefault(false)
+                    addingWarp = false
+                    Store.showMessage(
+                        if (added) {
+                            context.getString(R.string.warp_added)
+                        } else {
+                            context.getString(R.string.warp_failed)
+                        },
+                    )
+                }
+            },
+        ) {
+            Text(stringResource(if (addingWarp) R.string.warp_adding else R.string.warp_add))
+        }
 
         SectionTitle(stringResource(R.string.diag_title))
         Text(

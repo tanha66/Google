@@ -219,9 +219,18 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             }
             // Separate the server from the device side before condemning it:
             // the loopback SOCKS path never touches the tun.
-            if (proxyAnswers()) {
-                TunnelState.log("proxy answers but the tun carries nothing: keeping ${profile.name}")
-                return@launch
+            when (proxyState()) {
+                SocksProbe.State.OK -> {
+                    TunnelState.log("proxy answers but the tun carries nothing: keeping ${profile.name}")
+                    return@launch
+                }
+
+                SocksProbe.State.UNAVAILABLE -> {
+                    TunnelState.log("core is not ready yet, not judging ${profile.name}")
+                    return@launch
+                }
+
+                SocksProbe.State.FAILED -> Unit
             }
             TunnelState.log("no traffic through ${profile.name}")
             if (!Store.autoSelect.value) {
@@ -232,11 +241,8 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         }
     }
 
-    /** True when the running core carries a connection through the proxy. */
-    private fun proxyAnswers(): Boolean {
-        val port = TunnelState.socksPort.value
-        return port > 0 && SocksProbe.proxyWorks(port)
-    }
+    /** Whether the running core carries a connection through the proxy. */
+    private fun proxyState(): SocksProbe.State = SocksProbe.check(TunnelState.socksPort.value)
 
     private fun stopTunnel() {
         healthJob?.cancel()
@@ -296,6 +302,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         iranDirect = Store.iranDirect.value,
         dnsServer = Store.dnsServer.value,
         socksPort = socksPort,
+        fragment = Store.tlsFragment.value,
     )
 
     /** A loopback port the core can listen on for the connection check. */
@@ -400,11 +407,11 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
                     consecutiveFailures = 0
                     switches = 0
                     if (profile != null && profile.dead) Store.markDead(profile, false)
-                } else if (proxyAnswers()) {
-                    // The server is fine, the tun path is not. Swapping servers
-                    // would only hide the real problem.
+                } else if (proxyState() != SocksProbe.State.FAILED) {
+                    // Either the server is fine and only the tun path is not, or
+                    // the core is not ready. Swapping servers would hide both.
                     consecutiveFailures = 0
-                    TunnelState.log("health: proxy answers, tun carries nothing")
+                    TunnelState.log("health: no traffic, but the proxy is not at fault")
                 } else {
                     consecutiveFailures += 1
                     TunnelState.log("health check failed ($consecutiveFailures/$HEALTH_FAILURES)")

@@ -19,13 +19,31 @@ object SocksProbe {
 
     private const val TIMEOUT_MS = 5000
 
-    /** True when the core completes a CONNECT and the proxy answers. */
-    fun proxyWorks(port: Int): Boolean = try {
-        open(port, "1.1.1.1", 80).close()
-        true
-    } catch (t: Throwable) {
-        false
+    enum class State {
+        /** The inbound did not answer: no verdict about the server. */
+        UNAVAILABLE,
+
+        /** The core reached the proxy and the proxy carried the connection. */
+        OK,
+
+        /** The core answered and the proxy refused: the server is the problem. */
+        FAILED,
     }
+
+    fun check(port: Int): State {
+        if (port <= 0) return State.UNAVAILABLE
+        return try {
+            open(port, "1.1.1.1", 80).close()
+            State.OK
+        } catch (t: SocksError) {
+            State.FAILED
+        } catch (t: Throwable) {
+            State.UNAVAILABLE
+        }
+    }
+
+    /** A refusal that came back through the core, not a failure to reach it. */
+    class SocksError(message: String) : IOException(message)
 
     /** Opens a stream to [host]:[destPort] through the tunnel. */
     fun open(port: Int, host: String, destPort: Int): Socket {
@@ -51,7 +69,7 @@ object SocksProbe {
                 flush()
             }
             val reply = input.readFully(4)
-            if (reply[1].toInt() != 0) throw IOException("socks error ${reply[1].toInt() and 0xff}")
+            if (reply[1].toInt() != 0) throw SocksError("socks error ${reply[1].toInt() and 0xff}")
             when (reply[3].toInt()) {
                 1 -> input.readFully(4)
                 4 -> input.readFully(16)

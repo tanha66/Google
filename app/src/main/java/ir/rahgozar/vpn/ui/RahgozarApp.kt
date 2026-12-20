@@ -34,7 +34,7 @@ import ir.rahgozar.vpn.net.SubscriptionRepository
 import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.launch
 
-private const val FIRST_RUN_TEST_BATCH = 12
+private const val FIRST_RUN_TEST_BATCH = 24
 
 @Composable
 fun RahgozarApp(

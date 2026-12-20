@@ -61,8 +61,8 @@ import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private const val TEST_BATCH = 30
-private const val AUTO_TEST_BATCH = 15
+private const val TEST_BATCH = 40
+private const val AUTO_TEST_BATCH = 24
 private const val COUNTRY_TEST_BATCH = 8
 
 @Composable

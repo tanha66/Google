@@ -29,6 +29,7 @@ object LinkParser {
                 "tuic" -> parseTuic(trimmed, source, index)
                 "anytls" -> parseAnyTls(trimmed, source, index)
                 "hysteria", "hy" -> parseHysteria(trimmed, source, index)
+                "warp" -> parseWarp(trimmed, source, index)
                 else -> null
             }
         } catch (t: Throwable) {
@@ -37,6 +38,27 @@ object LinkParser {
     }
 
     fun isSupported(link: String): Boolean = parse(link, "", 0) != null
+
+    // ----------------------------------------------------------------- warp
+
+    /** A `warp://` link carries the ready made WireGuard endpoint. */
+    private fun parseWarp(raw: String, source: String, index: Int): Parsed? {
+        val payload = raw.substringAfter("warp://").trim()
+        if (payload.isEmpty()) return null
+        val decoded = String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP))
+        val endpoint = JSONObject(decoded)
+        val peer = endpoint.optJSONArray("peers")?.optJSONObject(0) ?: return null
+        val profile = Profile(
+            id = idOf(raw, index),
+            name = "WARP (Cloudflare)",
+            link = raw,
+            protocol = "WireGuard",
+            server = peer.optString("address"),
+            port = peer.optInt("port", 2408),
+            source = source,
+        )
+        return Parsed(profile, endpoint)
+    }
 
     // ---------------------------------------------------------------- vless
 

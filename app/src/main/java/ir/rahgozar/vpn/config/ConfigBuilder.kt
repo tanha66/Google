@@ -32,6 +32,8 @@ object ConfigBuilder {
         val dnsServer: String,
         /** Local SOCKS inbound for the in-app connection check; 0 disables it. */
         val socksPort: Int = 0,
+        /** Split the TLS handshake into small records, see [harden]. */
+        val fragment: Boolean = true,
     )
 
     private class DnsTarget(
@@ -55,6 +57,7 @@ object ConfigBuilder {
         outbound: JSONObject,
         socksPort: Int,
         dnsServer: String = DEFAULT_DNS,
+        fragment: Boolean = true,
     ): String {
         val config = JSONObject()
         config.put(
@@ -76,13 +79,16 @@ object ConfigBuilder {
                 },
             ),
         )
-        config.put(
-            "outbounds",
-            JSONArray().apply {
-                put(outbound)
-                put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
-            },
-        )
+        val proxy = harden(outbound, fragment)
+        val outbounds = JSONArray()
+        if (proxy.optBoolean("endpoint")) {
+            proxy.remove("endpoint")
+            config.put("endpoints", JSONArray().put(proxy))
+        } else {
+            outbounds.put(proxy)
+        }
+        outbounds.put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
+        config.put("outbounds", outbounds)
         config.put(
             "route",
             JSONObject().apply {
@@ -136,8 +142,14 @@ object ConfigBuilder {
             )
         }
 
+        val proxy = harden(outbound, options.fragment)
         val outbounds = JSONArray()
-        outbounds.put(outbound)
+        if (proxy.optBoolean("endpoint")) {
+            proxy.remove("endpoint")
+            config.put("endpoints", JSONArray().put(proxy))
+        } else {
+            outbounds.put(proxy)
+        }
         outbounds.put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
 
         val config = JSONObject()
@@ -195,6 +207,21 @@ object ConfigBuilder {
             },
         )
         return config.toString(2)
+    }
+
+    /**
+     * Iranian networks routinely complete the TCP handshake and then drop the
+     * TLS one once the SNI is visible. Splitting the ClientHello into tiny
+     * records gets the handshake through, and it changes nothing on a network
+     * that is not interfering.
+     */
+    private fun harden(outbound: JSONObject, fragment: Boolean): JSONObject {
+        if (!fragment) return outbound
+        val tls = outbound.optJSONObject("tls") ?: return outbound
+        if (!tls.optBoolean("enabled")) return outbound
+        tls.put("fragment", true)
+        tls.put("record_fragment", true)
+        return outbound
     }
 
     private fun dnsOptions(

@@ -20,7 +20,9 @@
 نمی‌شود. دو راه دارید:
 
 **۱) گیت‌هاب اکشنز (ساده‌ترین):** پس از push، ورک‌فلوی `Build` ابتدا هسته را می‌سازد و بعد
-APK را. فایل APK در بخش *Artifacts* با نام `rahgozar-apk` در دسترس است.
+APK را. در بخش *Artifacts* و زیر نام `rahgozar-apk` یک APK برای هر معماری پردازنده هست؛
+برای تقریباً همهٔ گوشی‌های امروزی فایل `-arm64-v8a-` را بردار. اگر فایل یک‌تکه (universal)
+می‌خواهی، `scripts/build-apk.sh` با `-Puniversal=true` نسخهٔ یونیورسال هم می‌سازد.
 
 **۲) ساخت محلی:** به Go 1.26+، JDK 17، Android SDK و NDK r28 نیاز دارید:
 
@@ -87,7 +89,8 @@ tunnels traffic through the [sing-box](https://github.com/SagerNet/sing-box) cor
 ## Build
 
 The native core (`libbox.aar`) is **not** committed. Either let the GitHub Actions workflow
-build everything (`rahgozar-apk` artifact), or build locally:
+build everything (`rahgozar-apk` artifact holds one APK per CPU architecture — pick
+`arm64-v8a` unless you know better), or build locally:
 
 ```bash
 export ANDROID_HOME=~/Android/Sdk

@@ -98,11 +98,22 @@ jobs:
       - name: Assemble debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Collect APK
+      - name: Collect APKs
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/rahgozar-${GITHUB_RUN_NUMBER}.apk"
+          shopt -s nullglob
+          found=0
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            base="$(basename "$apk" .apk)"
+            cp "$apk" "dist/${base}-build${GITHUB_RUN_NUMBER}.apk"
+            found=1
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "no APK was produced" >&2
+            exit 1
+          fi
+          ls -lh dist
 
       - uses: actions/upload-artifact@v4
         with:

@@ -29,6 +29,17 @@ android {
         }
     }
 
+    // A universal APK would carry four copies of the Go core (~40 MB each), so by
+    // default one APK per ABI is produced. Pass -Puniversal for a single big APK.
+    splits {
+        abi {
+            isEnable = !project.hasProperty("universal")
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

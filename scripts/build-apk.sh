@@ -13,10 +13,11 @@ if [[ ! -f app/libs/libbox.aar ]]; then
 fi
 
 if [[ -x ./gradlew ]]; then
-    ./gradlew :app:assembleDebug
+    ./gradlew :app:assembleDebug "$@"
 else
-    gradle :app:assembleDebug
+    gradle :app:assembleDebug "$@"
 fi
 
 echo
-echo "APK: app/build/outputs/apk/debug/app-debug.apk"
+echo "APK(s):"
+ls -lh app/build/outputs/apk/debug/*.apk || true

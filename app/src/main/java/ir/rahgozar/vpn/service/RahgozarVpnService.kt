@@ -575,6 +575,10 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         private const val MAX_AUTO_SWITCHES = 24
         private const val TEST_WAIT_MS = 12_000L
 
+        /** How many servers race inside the core when nothing is pinned. */
+        private const val AUTO_CANDIDATES = 12
+        private const val COUNTRY_CANDIDATES = 4
+
         /**
          * Ordered by reachability on filtered networks: Cloudflare is often
          * throttled, so it must not be the only health target.

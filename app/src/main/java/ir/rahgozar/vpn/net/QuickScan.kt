@@ -24,6 +24,13 @@ object QuickScan {
     private const val CONCURRENCY = 64
     private const val TIMEOUT_MS = 2500
 
+    /**
+     * Protocols that only speak UDP. A TCP probe would condemn every single one
+     * of them, and QUIC based transports are exactly the ones that survive
+     * Iranian filtering best, so they go straight to the real measurement.
+     */
+    private val UDP_PROTOCOLS = setOf("Hysteria2", "Hysteria", "TUIC", "WireGuard")
+
     /** Splits [profiles] into reachable and unreachable ones. */
     suspend fun partition(
         profiles: List<Profile>,
@@ -31,8 +38,9 @@ object QuickScan {
     ): Pair<List<Profile>, List<Profile>> =
         withContext(Dispatchers.IO) {
             val permits = Semaphore(CONCURRENCY)
+            val (udp, tcp) = profiles.partition { usesUdp(it) }
             val results = coroutineScope {
-                profiles.map { profile ->
+                tcp.map { profile ->
                     async {
                         permits.withPermit {
                             // A cancelled scan must not condemn anything.
@@ -41,7 +49,8 @@ object QuickScan {
                     }
                 }.awaitAll()
             }
-            val alive = ArrayList<Profile>(results.size)
+            val alive = ArrayList<Profile>(profiles.size)
+            alive.addAll(udp)
             val dead = ArrayList<Profile>()
             for ((profile, reachable) in results) {
                 if (reachable) alive.add(profile) else dead.add(profile)
@@ -49,15 +58,14 @@ object QuickScan {
             alive to dead
         }
 
-    /**
-     * WireGuard speaks UDP, so a TCP connect says nothing about it and would
-     * mark every WARP profile dead before it is ever measured.
-     */
-    private fun isUdp(profile: Profile): Boolean =
-        profile.link.startsWith("warp://") || profile.protocol.equals("WireGuard", true)
+    /** QUIC transports, WARP endpoints, and anything that asked for QUIC. */
+    private fun usesUdp(profile: Profile): Boolean =
+        profile.protocol in UDP_PROTOCOLS ||
+            profile.link.startsWith(Warp.SCHEME) ||
+            profile.link.contains("type=quic", ignoreCase = true) ||
+            profile.link.contains("network=quic", ignoreCase = true)
 
     private fun reachable(profile: Profile): Boolean = try {
-        if (isUdp(profile)) return true
         Socket().use { socket ->
             socket.connect(InetSocketAddress(profile.server, profile.port), TIMEOUT_MS)
         }

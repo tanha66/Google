@@ -21,6 +21,9 @@ object Diagnostics {
     private const val TIMEOUT_MS = 6000
     private const val PROBE_HOST = "www.gstatic.com"
     private const val PROBE_IP = "1.1.1.1"
+
+    /** Captive portal endpoint: answers 204 on port 80, unlike a bare IP. */
+    private const val PROBE_TRAFFIC_HOST = "cp.cloudflare.com"
     private const val PROBE_PATH = "/generate_204"
 
     class Stage(val titleRes: Int, val ok: Boolean, val detail: String)
@@ -52,8 +55,8 @@ object Diagnostics {
         stages += stage(R.string.diag_traffic) {
             // Same host as the previous stage: it is already known reachable
             // from the proxy, so a failure here means the flow is being cut.
-            SocksProbe.open(port, PROBE_IP, 80).use { socket ->
-                val status = socket.httpStatus(PROBE_IP, "/")
+            SocksProbe.open(port, PROBE_TRAFFIC_HOST, 80).use { socket ->
+                val status = socket.httpStatus(PROBE_TRAFFIC_HOST, PROBE_PATH)
                 if (status !in 200..399) throw IOException("HTTP $status")
                 "HTTP $status"
             }

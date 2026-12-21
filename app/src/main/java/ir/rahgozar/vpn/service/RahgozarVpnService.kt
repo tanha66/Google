@@ -193,6 +193,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     }
 
     private fun onConnected(profile: Profile) {
+        Store.markDead(profile, false)
         TunnelState.setStatus(TunnelState.Status.CONNECTED)
         TunnelState.log("tunnel is up via ${profile.name}")
         Notifications.update(
@@ -522,8 +523,8 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         private const val HEALTH_INTERVAL_MS = 10_000L
         private const val HEALTH_TIMEOUT_MS = 5_000
         private const val FAST_PROBE_TIMEOUT_MS = 3_500
-        private const val FIRST_PROBE_DELAY_MS = 1_200L
-        private const val HEALTH_FAILURES = 2
+        private const val FIRST_PROBE_DELAY_MS = 3_500L
+        private const val HEALTH_FAILURES = 3
         private val TRANSPORT_VARIANTS = listOf(
             true to false,
             true to true,
@@ -539,8 +540,8 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
          * throttled, so it must not be the only health target.
          */
         private val HEALTH_URLS = listOf(
-            "http://www.gstatic.com/generate_204",
-            "http://connectivitycheck.gstatic.com/generate_204",
+            "https://www.gstatic.com/generate_204",
+            "https://cp.cloudflare.com/generate_204",
             "http://cp.cloudflare.com/generate_204",
         )
 

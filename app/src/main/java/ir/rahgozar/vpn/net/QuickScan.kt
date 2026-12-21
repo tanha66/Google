@@ -49,7 +49,15 @@ object QuickScan {
             alive to dead
         }
 
+    /**
+     * WireGuard speaks UDP, so a TCP connect says nothing about it and would
+     * mark every WARP profile dead before it is ever measured.
+     */
+    private fun isUdp(profile: Profile): Boolean =
+        profile.link.startsWith("warp://") || profile.protocol.equals("WireGuard", true)
+
     private fun reachable(profile: Profile): Boolean = try {
+        if (isUdp(profile)) return true
         Socket().use { socket ->
             socket.connect(InetSocketAddress(profile.server, profile.port), TIMEOUT_MS)
         }

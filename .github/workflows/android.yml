@@ -117,11 +117,15 @@ jobs:
               print("::error::gradle.log was not created")
               raise SystemExit(0)
 
-          hits = [l for l in lines if l.startswith("e: ") or "error:" in l or l.startswith("FAILURE:")]
+          hits = [l for l in lines if l.startswith("e: ") or "error:" in l]
           if not hits:
-              hits = lines[-40:]
-          for line in hits[:20]:
+              hits = [l for l in lines if l.startswith("FAILURE:")]
+          for line in hits[:5]:
               print("::error::" + line.replace("\r", "")[:900])
+          # The tail explains crashes that carry no "error:" prefix at all.
+          tail = " | ".join(l.strip() for l in lines[-40:] if l.strip())
+          if tail:
+              print("::error::tail: " + tail[:9000])
           EOF
 
       - name: Collect APKs

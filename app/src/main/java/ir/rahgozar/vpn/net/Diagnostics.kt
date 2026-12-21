@@ -50,13 +50,17 @@ object Diagnostics {
             "resolved and reached $PROBE_HOST:80"
         }
         stages += stage(R.string.diag_traffic) {
-            // Same host as the previous stage: it is already known reachable
-            // from the proxy, so a failure here means the flow is being cut.
-            SocksProbe.open(port, PROBE_IP, 80).use { socket ->
-                val status = socket.httpStatus(PROBE_IP, "/")
-                if (status !in 200..399) throw IOException("HTTP $status")
-                "HTTP $status"
-            }
+            // Do not send a raw HTTP GET to 1.1.1.1:80. Cloudflare's resolver
+            // address is useful for a TCP reachability check, but is not a
+            // general-purpose web server; many networks close that request
+            // without returning an HTTP status (the misleading "empty response"
+            // shown by earlier builds). Verify real application traffic using
+            // the same Google connectivity endpoint as the DNS stage.
+            val target = Probe.Target.parse("http://$PROBE_HOST/generate_204")
+                ?: throw IOException("invalid traffic probe")
+            val result = Probe.fetch(port, target, connectTimeoutMs = TIMEOUT_MS)
+            if (result.status !in 200..399) throw IOException("HTTP ${result.status}")
+            "HTTP ${result.status} via $PROBE_HOST"
         }
         stages.forEach(::log)
         stages

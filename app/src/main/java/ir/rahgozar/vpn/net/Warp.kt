@@ -29,11 +29,25 @@ object Warp {
     const val SCHEME = "warp://"
     private const val REGISTER_URL = "https://api.cloudflareclient.com/v0a2158/reg"
     private const val ENDPOINT_HOST = "162.159.192.1"
-    private const val ENDPOINT_PORT = 2408
-    private const val NAME = "WARP (Cloudflare)"
+
+    /**
+     * Cloudflare listens on these four ports. Iranian carriers often throttle
+     * one of them, so every port gets its own profile and the tester picks the
+     * one that actually carries traffic.
+     */
+    private val PORTS = listOf(2408, 500, 1701, 4500)
+
+    private class Identity(
+        val privateKey: String,
+        val ipv4: String,
+        val peerKey: String,
+        val reserved: org.json.JSONArray?,
+    )
 
     /** Registers a new identity and returns the shareable `warp://` link. */
-    fun register(): String {
+    fun register(port: Int = PORTS.first()): String = link(createIdentity(), port)
+
+    private fun createIdentity(): Identity {
         val privateKey = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val publicKey = X25519.publicKey(privateKey)
         val body = JSONObject().apply {
@@ -56,28 +70,36 @@ object Warp {
             ?: throw IOException("registration returned no address")
         val ipv4 = addresses.optString("v4").ifEmpty { throw IOException("registration returned no IPv4") }
         val clientId = config.optString("client_id")
+        return Identity(
+            privateKey = encode(privateKey),
+            ipv4 = ipv4,
+            peerKey = peer.optString("public_key"),
+            reserved = reserved(clientId),
+        )
+    }
 
+    private fun link(identity: Identity, port: Int): String {
         val endpoint = JSONObject().apply {
             put("type", "wireguard")
             put("tag", LinkParser.TAG_PROXY)
             // Tells ConfigBuilder to place this in "endpoints", where sing-box
             // 1.13 and later expect WireGuard.
             put("endpoint", true)
-            put("address", org.json.JSONArray().put("$ipv4/32"))
-            put("private_key", encode(privateKey))
+            put("address", org.json.JSONArray().put("${identity.ipv4}/32"))
+            put("private_key", identity.privateKey)
             put("mtu", 1280)
             put(
                 "peers",
                 org.json.JSONArray().put(
                     JSONObject().apply {
                         put("address", ENDPOINT_HOST)
-                        put("port", ENDPOINT_PORT)
-                        put("public_key", peer.optString("public_key"))
+                        put("port", port)
+                        put("public_key", identity.peerKey)
                         put(
                             "allowed_ips",
                             org.json.JSONArray().put("0.0.0.0/0").put("::/0"),
                         )
-                        reserved(clientId)?.let { put("reserved", it) }
+                        identity.reserved?.let { put("reserved", it) }
                     },
                 ),
             )
@@ -88,20 +110,25 @@ object Warp {
         )
     }
 
-    /** Registers an identity and adds it to the server list. */
+    /** Registers one identity and adds a profile for every endpoint port. */
     suspend fun add(): Boolean = withContext(Dispatchers.IO) {
-        val link = register()
-        if (SubscriptionRepository.importLink(link)) {
+        val identity = createIdentity()
+        var first: String? = null
+        var added = false
+        for (port in PORTS) {
+            val link = link(identity, port)
+            if (SubscriptionRepository.importLink(link)) {
+                added = true
+                if (first == null) first = link
+            }
+        }
+        first?.let { link ->
             ir.rahgozar.vpn.data.Store.profiles.value
                 .firstOrNull { it.link == link }
                 ?.let { ir.rahgozar.vpn.data.Store.setSelected(it) }
-            true
-        } else {
-            false
         }
+        added
     }
-
-    fun profileName(): String = NAME
 
     /** `client_id` is three raw bytes that WireGuard has to echo back. */
     private fun reserved(clientId: String): org.json.JSONArray? {

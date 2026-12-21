@@ -50,7 +50,7 @@ object LinkParser {
         val peer = endpoint.optJSONArray("peers")?.optJSONObject(0) ?: return null
         val profile = Profile(
             id = idOf(raw, index),
-            name = "WARP (Cloudflare)",
+            name = "WARP (Cloudflare) ${peer.optInt("port", 2408)}",
             link = raw,
             protocol = "WireGuard",
             server = peer.optString("address"),

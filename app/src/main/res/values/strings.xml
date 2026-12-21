@@ -130,4 +130,7 @@
     <string name="warp_adding">Registering…</string>
     <string name="warp_added">WARP was added to the server list</string>
     <string name="warp_failed">WARP registration failed, check the connection</string>
+    <string name="settings_mux">Multiplex the connection</string>
+    <string name="settings_mux_desc">Packs several streams into one connection so length based filters see noise. Turn it on when a server answers but nothing loads.</string>
+    <string name="servers_port443_only">Only port 443</string>
 </resources>

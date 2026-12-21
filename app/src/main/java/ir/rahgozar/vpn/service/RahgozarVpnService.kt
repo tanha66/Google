@@ -303,6 +303,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         dnsServer = Store.dnsServer.value,
         socksPort = socksPort,
         fragment = Store.tlsFragment.value,
+        mux = Store.mux.value,
     )
 
     /** A loopback port the core can listen on for the connection check. */

@@ -50,8 +50,10 @@ object Diagnostics {
             "resolved and reached $PROBE_HOST:80"
         }
         stages += stage(R.string.diag_traffic) {
-            SocksProbe.open(port, PROBE_HOST, 80).use { socket ->
-                val status = socket.httpStatus(PROBE_HOST, PROBE_PATH)
+            // Same host as the previous stage: it is already known reachable
+            // from the proxy, so a failure here means the flow is being cut.
+            SocksProbe.open(port, PROBE_IP, 80).use { socket ->
+                val status = socket.httpStatus(PROBE_IP, "/")
                 if (status !in 200..399) throw IOException("HTTP $status")
                 "HTTP $status"
             }

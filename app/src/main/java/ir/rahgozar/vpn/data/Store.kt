@@ -24,6 +24,7 @@ object Store {
     private const val KEY_LAN_DIRECT = "lan_direct"
     private const val KEY_IRAN_DIRECT = "iran_direct"
     private const val KEY_TLS_FRAGMENT = "tls_fragment"
+    private const val KEY_MUX = "mux"
     private const val KEY_DNS_SERVER = "dns_server"
     private const val KEY_SELECTED = "selected"
     private const val KEY_PROFILES = "profiles"
@@ -59,6 +60,7 @@ object Store {
     val lanDirect = MutableStateFlow(true)
     val iranDirect = MutableStateFlow(true)
     val tlsFragment = MutableStateFlow(true)
+    val mux = MutableStateFlow(false)
     val dnsServer = MutableStateFlow(DEFAULT_DNS_SERVER)
     val autoSelect = MutableStateFlow(true)
     val autoTest = MutableStateFlow(true)
@@ -78,6 +80,7 @@ object Store {
         lanDirect.value = prefs.getBoolean(KEY_LAN_DIRECT, true)
         iranDirect.value = prefs.getBoolean(KEY_IRAN_DIRECT, true)
         tlsFragment.value = prefs.getBoolean(KEY_TLS_FRAGMENT, true)
+        mux.value = prefs.getBoolean(KEY_MUX, false)
         dnsServer.value = prefs.getString(KEY_DNS_SERVER, DEFAULT_DNS_SERVER) ?: DEFAULT_DNS_SERVER
         autoSelect.value = prefs.getBoolean(KEY_AUTO_SELECT, true)
         autoTest.value = prefs.getBoolean(KEY_AUTO_TEST, true)
@@ -150,6 +153,9 @@ object Store {
             { it.speedKbps <= 0 },
             { -it.speedKbps },
             { if (it.latencyMs <= 0) Int.MAX_VALUE else it.latencyMs },
+            // Iranian mobile networks drop non-standard ports to foreign
+            // addresses after the handshake, so 443 gets the first attempts.
+            { if (it.port == 443) 0 else 1 },
             // Untested servers inherit the quality of their source: the list in
             // Settings is ordered from the most reliable source down.
             { sourceRank(it) },
@@ -368,6 +374,11 @@ object Store {
     fun setTlsFragment(value: Boolean) {
         tlsFragment.value = value
         prefs.edit().putBoolean(KEY_TLS_FRAGMENT, value).apply()
+    }
+
+    fun setMux(value: Boolean) {
+        mux.value = value
+        prefs.edit().putBoolean(KEY_MUX, value).apply()
     }
 
     fun setAutoSelect(value: Boolean) {

@@ -34,6 +34,8 @@ object ConfigBuilder {
         val socksPort: Int = 0,
         /** Split the TLS handshake into small records, see [harden]. */
         val fragment: Boolean = true,
+        /** Multiplex streams inside one connection, see [harden]. */
+        val mux: Boolean = false,
     )
 
     private class DnsTarget(
@@ -58,6 +60,7 @@ object ConfigBuilder {
         socksPort: Int,
         dnsServer: String = DEFAULT_DNS,
         fragment: Boolean = true,
+        mux: Boolean = false,
     ): String {
         val config = JSONObject()
         config.put(
@@ -79,7 +82,7 @@ object ConfigBuilder {
                 },
             ),
         )
-        val proxy = harden(outbound, fragment)
+        val proxy = harden(outbound, fragment, mux)
         val outbounds = JSONArray()
         if (proxy.optBoolean("endpoint")) {
             proxy.remove("endpoint")
@@ -142,7 +145,7 @@ object ConfigBuilder {
             )
         }
 
-        val proxy = harden(outbound, options.fragment)
+        val proxy = harden(outbound, options.fragment, options.mux)
         val isEndpoint = proxy.optBoolean("endpoint")
         if (isEndpoint) proxy.remove("endpoint")
         val endpoint = if (isEndpoint) proxy else null
@@ -214,12 +217,25 @@ object ConfigBuilder {
      * records gets the handshake through, and it changes nothing on a network
      * that is not interfering.
      */
-    private fun harden(outbound: JSONObject, fragment: Boolean): JSONObject {
-        if (!fragment) return outbound
-        val tls = outbound.optJSONObject("tls") ?: return outbound
-        if (!tls.optBoolean("enabled")) return outbound
-        tls.put("fragment", true)
-        tls.put("record_fragment", true)
+    private fun harden(outbound: JSONObject, fragment: Boolean, mux: Boolean = false): JSONObject {
+        if (fragment) {
+            val tls = outbound.optJSONObject("tls")
+            if (tls != null && tls.optBoolean("enabled")) {
+                tls.put("fragment", true)
+                tls.put("record_fragment", true)
+            }
+        }
+        if (mux && outbound.optString("type") != "wireguard") {
+            // Carrying several streams in one connection changes the packet
+            // sizes that length based filters look for.
+            outbound.put(
+                "multiplex",
+                JSONObject().apply {
+                    put("enabled", true)
+                    put("protocol", "h2mux")
+                },
+            )
+        }
         return outbound
     }
 

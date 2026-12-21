@@ -174,7 +174,9 @@ object SpeedTester {
                 ?: return Outcome(-1, -1, false, "unsupported link")
 
             val port = freePort()
-            val config = ConfigBuilder.buildProxyOnly(outbound, port, Store.dnsServer.value, Store.tlsFragment.value)
+            val config = ConfigBuilder.buildProxyOnly(
+                outbound, port, Store.dnsServer.value, Store.tlsFragment.value, Store.mux.value,
+            )
             val server = Libbox.newCommandServer(TestCommandHandler, platform)
                 ?: return Outcome(-1, -1, false, "core refused to start")
 

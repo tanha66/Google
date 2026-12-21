@@ -53,6 +53,7 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     val autoSelect by Store.autoSelect.collectAsState()
     val autoTest by Store.autoTest.collectAsState()
     val tlsFragment by Store.tlsFragment.collectAsState()
+    val mux by Store.mux.collectAsState()
     var addingWarp by remember { mutableStateOf(false) }
     val logs by TunnelState.logs.collectAsState()
 
@@ -161,6 +162,12 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             subtitle = stringResource(R.string.settings_tls_fragment_desc),
             checked = tlsFragment,
             onCheckedChange = { Store.setTlsFragment(it) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_mux),
+            subtitle = stringResource(R.string.settings_mux_desc),
+            checked = mux,
+            onCheckedChange = { Store.setMux(it) },
         )
 
         SectionTitle(stringResource(R.string.settings_warp))

@@ -124,6 +124,6 @@
     <string name="warp_added">WARP به لیست سرورها اضافه شد</string>
     <string name="warp_failed">ثبت WARP نشد، اتصال اینترنت را بررسی کن</string>
     <string name="settings_mux">چندگانه‌سازی اتصال (mux)</string>
-    <string name="settings_mux_desc">چند جریان را در یک اتصال می‌پیچد تا فیلترهای طول‌محور چیزی نفهمند. اگر سرور جواب می‌دهد ولی چیزی باز نمی‌شود، روشنش کن.</string>
+    <string name="settings_mux_desc">چند جریان را در یک اتصال می‌پیچد تا فیلترهای طول‌محور چیزی نفهمند. فقط اگر سرور پشتیبانی کند کار می‌کند؛ اگر سرور جواب می‌دهد ولی چیزی باز نمی‌شود، اول این را خاموش کن.</string>
     <string name="servers_port443_only">فقط پورت ۴۴۳</string>
 </resources>

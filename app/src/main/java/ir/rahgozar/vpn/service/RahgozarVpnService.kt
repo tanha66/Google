@@ -56,6 +56,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
     @Volatile
     private var consecutiveFailures = 0
+    private var variantIndex = 0
 
     @Volatile
     private var switches = 0
@@ -221,6 +222,11 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             // the loopback SOCKS path never touches the tun.
             when (proxyState()) {
                 SocksProbe.State.OK -> {
+                    if (nextTransportVariant()) {
+                        TunnelState.log("retrying ${profile.name} with another transport")
+                        reloadSelected()
+                        return@launch
+                    }
                     TunnelState.log("proxy answers but the tun carries nothing: keeping ${profile.name}")
                     return@launch
                 }
@@ -239,6 +245,21 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             }
             switchToNext(profile, getString(R.string.reason_no_traffic))
         }
+    }
+
+    /**
+     * A server that connects but carries no data is usually the wrong transport
+     * combination: mux against a server that does not speak it, or a handshake
+     * the network eats. Try the next combination before blaming the server.
+     */
+    private fun nextTransportVariant(): Boolean {
+        if (variantIndex >= TRANSPORT_VARIANTS.lastIndex) return false
+        variantIndex += 1
+        val (fragment, mux) = TRANSPORT_VARIANTS[variantIndex]
+        Store.setTlsFragment(fragment)
+        Store.setMux(mux)
+        TunnelState.log("transport variant: fragment=$fragment mux=$mux")
+        return true
     }
 
     /** Whether the running core carries a connection through the proxy. */
@@ -503,6 +524,13 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         private const val FAST_PROBE_TIMEOUT_MS = 3_500
         private const val FIRST_PROBE_DELAY_MS = 1_200L
         private const val HEALTH_FAILURES = 2
+        private val TRANSPORT_VARIANTS = listOf(
+            true to false,
+            true to true,
+            false to false,
+            false to true,
+        )
+
         private const val MAX_AUTO_SWITCHES = 24
         private const val TEST_WAIT_MS = 12_000L
 

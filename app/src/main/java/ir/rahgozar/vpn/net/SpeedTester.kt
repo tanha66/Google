@@ -154,11 +154,20 @@ object SpeedTester {
         }
         for (profile in alive) {
             if (cancelled) break
-            val outcome = try {
+            var outcome = try {
                 testOne(profile)
             } catch (t: Throwable) {
                 Log.w(TAG, "test failed for ${profile.name}", t)
                 Outcome(-1, -1, false, t.message ?: t.javaClass.simpleName)
+            }
+            if (!outcome.ok && Store.mux.value && !cancelled) {
+                // Mux has to be supported by the server; a server that answers
+                // without it is a working server, not a dead one.
+                val plain = runCatching { testOne(profile, mux = false) }.getOrNull()
+                if (plain != null && plain.ok) {
+                    Store.setMux(false)
+                    outcome = plain
+                }
             }
             // A cancelled measurement says nothing about the server.
             if (cancelled) break
@@ -167,7 +176,11 @@ object SpeedTester {
         }
     }
 
-    private fun testOne(profile: Profile): Outcome {
+    private fun testOne(
+        profile: Profile,
+        fragment: Boolean = Store.tlsFragment.value,
+        mux: Boolean = Store.mux.value,
+    ): Outcome {
         synchronized(runLock) {
             if (cancelled) return Outcome(-1, -1, false, "cancelled")
             val outbound = LinkParser.parse(profile.link, "", 0)?.outbound
@@ -175,7 +188,7 @@ object SpeedTester {
 
             val port = freePort()
             val config = ConfigBuilder.buildProxyOnly(
-                outbound, port, Store.dnsServer.value, Store.tlsFragment.value, Store.mux.value,
+                outbound, port, Store.dnsServer.value, fragment, mux,
             )
             val server = Libbox.newCommandServer(TestCommandHandler, platform)
                 ?: return Outcome(-1, -1, false, "core refused to start")

@@ -61,6 +61,14 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     @Volatile
     private var switches = 0
 
+    /** True when the core is allowed to race several candidates for us. */
+    @Volatile
+    private var racing = false
+
+    /** Whether the user had pinned a server when this attempt started. */
+    @Volatile
+    private var hadSelection = false
+
     override fun onCreate() {
         super.onCreate()
         platform = AndroidPlatform(
@@ -112,6 +120,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             return
         }
 
+        hadSelection = Store.selectedProfile()?.let { !it.dead } == true
         val profile = pickProfile()
         if (profile == null) {
             fail(getString(R.string.error_no_profile))
@@ -120,8 +129,18 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
         val socksPort = freePort()
         TunnelState.setSocksPort(socksPort)
+        racing = Store.autoSelect.value
+        val candidates = candidatesFor(profile)
+        TunnelState.log("candidates: ${candidates.size} (racing=$racing)")
+        for (candidate in candidates) {
+            TunnelState.log("  • ${candidate.protocol} ${candidate.server}:${candidate.port}")
+        }
         val config = try {
-            ConfigBuilder.build(profile.link, configOptions(socksPort))
+            if (racing && candidates.size > 1) {
+                ConfigBuilder.buildAuto(candidates.map { it.link }, configOptions(socksPort))
+            } else {
+                ConfigBuilder.build(profile.link, configOptions(socksPort))
+            }
         } catch (t: Throwable) {
             fail(getString(R.string.error_config, t.message ?: t.toString()))
             return
@@ -316,6 +335,16 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         }
     }
 
+    /**
+     * What the core may choose from: the whole tapped country when the user
+     * pinned a flag, a spread over countries otherwise.
+     */
+    private fun candidatesFor(seed: Profile): List<Profile> {
+        if (!Store.autoSelect.value) return listOf(seed)
+        if (racing && !hadSelection) return Store.autoCandidates(AUTO_CANDIDATES)
+        return Store.countryCandidates(seed, COUNTRY_CANDIDATES)
+    }
+
     private fun configOptions(socksPort: Int) = ConfigBuilder.Options(
         ipv6 = Store.ipv6.value,
         dnsThroughProxy = Store.dnsThroughProxy.value,
@@ -380,7 +409,12 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             try {
                 val port = freePort()
                 TunnelState.setSocksPort(port)
-                val config = ConfigBuilder.build(next.link, configOptions(port))
+                val candidates = candidatesFor(next)
+                val config = if (racing && candidates.size > 1) {
+                    ConfigBuilder.buildAuto(candidates.map { it.link }, configOptions(port))
+                } else {
+                    ConfigBuilder.build(next.link, configOptions(port))
+                }
                 server.startOrReloadService(config, OverrideOptions())
                 onConnected(next)
             } catch (t: Throwable) {
@@ -402,11 +436,18 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         }
         currentProfileId = profile.id
         consecutiveFailures = 0
+        // A tapped flag is a deliberate choice: race inside that country only.
+        hadSelection = true
         scope.launch {
             try {
                 val port = freePort()
                 TunnelState.setSocksPort(port)
-                val config = ConfigBuilder.build(profile.link, configOptions(port))
+                val candidates = candidatesFor(profile)
+                val config = if (racing && candidates.size > 1) {
+                    ConfigBuilder.buildAuto(candidates.map { it.link }, configOptions(port))
+                } else {
+                    ConfigBuilder.build(profile.link, configOptions(port))
+                }
                 commandServer?.startOrReloadService(config, OverrideOptions())
                 onConnected(profile)
             } catch (t: Throwable) {

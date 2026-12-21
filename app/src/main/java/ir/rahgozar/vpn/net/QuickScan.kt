@@ -24,6 +24,13 @@ object QuickScan {
     private const val CONCURRENCY = 64
     private const val TIMEOUT_MS = 2500
 
+    /**
+     * Protocols that only speak UDP. A TCP probe would condemn every single one
+     * of them, and QUIC based transports are exactly the ones that survive
+     * Iranian filtering best, so they go straight to the real measurement.
+     */
+    private val UDP_PROTOCOLS = setOf("Hysteria2", "Hysteria", "TUIC", "WireGuard")
+
     /** Splits [profiles] into reachable and unreachable ones. */
     suspend fun partition(
         profiles: List<Profile>,
@@ -31,8 +38,9 @@ object QuickScan {
     ): Pair<List<Profile>, List<Profile>> =
         withContext(Dispatchers.IO) {
             val permits = Semaphore(CONCURRENCY)
+            val (udp, tcp) = profiles.partition { usesUdp(it) }
             val results = coroutineScope {
-                profiles.map { profile ->
+                tcp.map { profile ->
                     async {
                         permits.withPermit {
                             // A cancelled scan must not condemn anything.
@@ -41,13 +49,20 @@ object QuickScan {
                     }
                 }.awaitAll()
             }
-            val alive = ArrayList<Profile>(results.size)
+            val alive = ArrayList<Profile>(profiles.size)
+            alive.addAll(udp)
             val dead = ArrayList<Profile>()
             for ((profile, reachable) in results) {
                 if (reachable) alive.add(profile) else dead.add(profile)
             }
             alive to dead
         }
+
+    /** QUIC transports, and anything that asked for a QUIC carrier. */
+    private fun usesUdp(profile: Profile): Boolean =
+        profile.protocol in UDP_PROTOCOLS ||
+            profile.link.contains("type=quic", ignoreCase = true) ||
+            profile.link.contains("network=quic", ignoreCase = true)
 
     private fun reachable(profile: Profile): Boolean = try {
         Socket().use { socket ->

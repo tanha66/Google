@@ -35,6 +35,9 @@ object Store {
     private const val KEY_SOURCES_VERSION = "sources_version"
     private const val PROFILES_FILE = "profiles.json"
 
+    /** At most this many servers of one country compete inside the core. */
+    private const val MAX_PER_COUNTRY_AUTO = 3
+
     /** Bumped when the built-in source list changes; user sources are kept. */
     private const val SOURCES_VERSION = 3
 
@@ -171,6 +174,41 @@ object Store {
 
     fun bestProfile(): Profile? = rankedProfiles().firstOrNull { !it.dead }
         ?: rankedProfiles().firstOrNull()
+
+    /**
+     * Candidates for the core's `urltest` group when the user did not pin a
+     * server: the best known ones, spread over countries so one dead provider
+     * cannot take the whole group down with it.
+     */
+    fun autoCandidates(limit: Int): List<Profile> {
+        val ranked = rankedProfiles().filter { !it.dead }
+        val perCountry = HashMap<String, Int>()
+        val picked = ArrayList<Profile>(limit)
+        for (profile in ranked) {
+            if (picked.size >= limit) break
+            val iso = Countries.isoOf(profile.name)
+            val used = perCountry[iso] ?: 0
+            if (used >= MAX_PER_COUNTRY_AUTO) continue
+            perCountry[iso] = used + 1
+            picked.add(profile)
+        }
+        if (picked.isEmpty()) return ranked.ifEmpty { rankedProfiles() }.take(limit)
+        return picked
+    }
+
+    /** Same idea, but stays inside the country of [seed]. */
+    fun countryCandidates(seed: Profile, limit: Int): List<Profile> {
+        val iso = Countries.isoOf(seed.name)
+        val picked = ArrayList<Profile>(limit)
+        picked.add(seed)
+        for (profile in rankedProfiles()) {
+            if (picked.size >= limit) break
+            if (profile.dead || profile.id == seed.id) continue
+            if (Countries.isoOf(profile.name) != iso) continue
+            picked.add(profile)
+        }
+        return picked
+    }
 
     fun nextBestProfile(currentId: String?): Profile? =
         rankedProfiles().firstOrNull { it.id != currentId }

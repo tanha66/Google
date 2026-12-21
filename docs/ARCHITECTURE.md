@@ -194,3 +194,18 @@ while keeping sources the user added.
 (two regional indicators), an ISO prefix (`DE-1.2.3.4`, `[NL]`), or a well known country name
 or city. `ServersScreen` groups by that code, sorts countries by "has a measured working
 server" then by speed, and a tap runs the speed test for that country when it has no data yet.
+
+## Racing candidates (1.3.0)
+
+`ConfigBuilder.buildAuto` turns every candidate into an outbound (`c0`, `c1`, ...), adds a
+`urltest` group (`url: http://www.gstatic.com/generate_204`, `interval: 3m`, `tolerance: 50`,
+`interrupt_exist_connections: false`) and exposes it through a `selector` tagged `proxy`.
+`route.final` and the DoH `detour` keep pointing at `proxy`, so nothing else in the config
+changes. The service feeds it twelve servers spread over countries
+(`Store.autoCandidates`, max three per country) when nothing is pinned, or up to four servers
+of the tapped country (`Store.countryCandidates`). WARP stays a single endpoint, because an
+endpoint cannot be a member of an outbound group.
+
+`QuickScan` now skips the TCP reachability probe for QUIC transports (Hysteria2, Hysteria,
+TUIC, WireGuard, `type=quic`): they have no TCP listener, so the probe used to condemn every
+one of them before the real measurement ever ran.

@@ -20,6 +20,9 @@ object ConfigBuilder {
     private const val DNS_DIRECT = "dns-direct"
     private const val DNS_PROXY = "dns-proxy"
 
+    /** Reachable from filtered networks; Cloudflare is not used on purpose. */
+    private const val HEALTH_CHECK_URL = "http://www.gstatic.com/generate_204"
+
     /** Used when the user did not pick a DNS server. */
     const val DEFAULT_DNS = "https://1.1.1.1/dns-query"
 
@@ -111,7 +114,31 @@ object ConfigBuilder {
         return config.toString()
     }
 
-    fun build(outbound: JSONObject, options: Options): String {
+    /**
+     * Zero-configuration mode: the candidates ride in one `urltest` group, the
+     * core re-measures them every three minutes and moves new connections to
+     * whichever server answers, so one dying node no longer kills the tunnel.
+     */
+    fun buildAuto(links: List<String>, options: Options): String {
+        val candidates = ArrayList<JSONObject>()
+        for (link in links) {
+            val parsed = LinkParser.parse(link, "", candidates.size) ?: continue
+            // An endpoint (WireGuard/WARP) cannot join an outbound group.
+            if (parsed.outbound.optBoolean("endpoint")) continue
+            candidates.add(parsed.outbound)
+        }
+        if (candidates.isEmpty()) throw IllegalArgumentException("no usable candidates")
+        return buildAll(candidates, options, race = candidates.size > 1)
+    }
+
+    fun build(outbound: JSONObject, options: Options): String =
+        buildAll(listOf(outbound), options, race = false)
+
+    private fun buildAll(
+        candidates: List<JSONObject>,
+        options: Options,
+        race: Boolean,
+    ): String {
         val address = JSONArray()
         address.put("${TunSpec.IPV4_ADDRESS}/${TunSpec.IPV4_PREFIX}")
         if (options.ipv6) {
@@ -145,12 +172,46 @@ object ConfigBuilder {
             )
         }
 
-        val proxy = harden(outbound, options.fragment, options.mux)
-        val isEndpoint = proxy.optBoolean("endpoint")
-        if (isEndpoint) proxy.remove("endpoint")
-        val endpoint = if (isEndpoint) proxy else null
         val outbounds = JSONArray()
-        if (endpoint == null) outbounds.put(proxy)
+        var endpoint: JSONObject? = null
+        val proxyTags = ArrayList<String>()
+        candidates.forEachIndexed { index, candidate ->
+            val proxy = harden(candidate, options.fragment, options.mux)
+            val isEndpoint = proxy.optBoolean("endpoint")
+            if (isEndpoint) proxy.remove("endpoint")
+            val tag = if (race) "c$index" else LinkParser.TAG_PROXY
+            proxy.put("tag", tag)
+            proxyTags.add(tag)
+            if (isEndpoint) {
+                endpoint = proxy
+            } else {
+                outbounds.put(proxy)
+            }
+        }
+        if (race) {
+            outbounds.put(
+                JSONObject().apply {
+                    put("type", "urltest")
+                    put("tag", "auto")
+                    put("outbounds", JSONArray(proxyTags))
+                    put("url", HEALTH_CHECK_URL)
+                    put("interval", "3m")
+                    put("tolerance", 50)
+                    put("interrupt_exist_connections", false)
+                },
+            )
+            outbounds.put(
+                JSONObject().apply {
+                    put("type", "selector")
+                    put("tag", LinkParser.TAG_PROXY)
+                    put("outbounds", JSONArray().apply {
+                        put("auto")
+                        for (tag in proxyTags) put(tag)
+                    })
+                    put("default", "auto")
+                },
+            )
+        }
         outbounds.put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
 
         val config = JSONObject()
@@ -194,7 +255,8 @@ object ConfigBuilder {
             )
         }
         config.put("inbounds", inbounds)
-        if (endpoint != null) config.put("endpoints", JSONArray().put(endpoint))
+        val singleEndpoint = endpoint
+        if (singleEndpoint != null) config.put("endpoints", JSONArray().put(singleEndpoint))
         config.put("outbounds", outbounds)
         config.put(
             "route",

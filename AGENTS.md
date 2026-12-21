@@ -17,8 +17,10 @@ Android VPN client (Kotlin/Compose) around the sing-box core (`libbox.aar`,
 The generated sing-box config can be validated against the real core:
 
 ```bash
-curl -sL -o sb.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-linux-amd64.tar.gz
-tar xzf sb.tar.gz && ./sing-box-1.14.10-linux-amd64/sing-box check -c config.json
+# keep the binary outside the repository (it is ~86 MB)
+cd /tmp && curl -sL -o sb.tar.gz \
+  https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-linux-amd64.tar.gz
+tar xzf sb.tar.gz && /tmp/sing-box-1.14.10-linux-amd64/sing-box check -c /tmp/config.json
 ```
 
 `sing-box check` is silent on success. It accepts `type: "local"`, but the libbox
@@ -55,3 +57,9 @@ the local DNS server for a UDP stub before validating (`core/Core.kt`).
   `net/Diagnostics` uses it to check outbound, DNS and real traffic stage by stage.
 - `SpeedTester` runs `QuickScan` (parallel TCP reachability, no core) before the
   per-server proxy measurement, because most entries in public lists are dead.
+  QUIC protocols (Hysteria2, Hysteria, TUIC, WireGuard and `type=quic` carriers) must
+  **skip** that probe: they have no TCP listener and would all be condemned.
+- The tunnel races candidates: `ConfigBuilder.buildAuto` puts them behind a `urltest`
+  group (gstatic health check, 3 min interval, 50 ms tolerance) that a `selector`
+  tagged `proxy` exposes, so `route.final` and the DNS detour keep working.
+  Endpoints (WARP) cannot join a group and are only used when pinned.

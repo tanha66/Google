@@ -20,3 +20,8 @@ dist/
 *.aab
 *.keystore
 !debug.keystore
+
+# Local sing-box test binary (download it to /tmp, never commit it)
+/sing-box-*-linux-amd64/
+s.tgz
+sing-box-*.tar.gz

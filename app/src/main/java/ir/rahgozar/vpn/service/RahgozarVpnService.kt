@@ -21,6 +21,7 @@ import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
 import ir.rahgozar.vpn.net.SocksProbe
 import ir.rahgozar.vpn.net.SpeedTester
+import ir.rahgozar.vpn.net.Warp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,11 +137,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             TunnelState.log("  • ${candidate.protocol} ${candidate.server}:${candidate.port}")
         }
         val config = try {
-            if (racing && candidates.size > 1) {
-                ConfigBuilder.buildAuto(candidates.map { it.link }, configOptions(socksPort))
-            } else {
-                ConfigBuilder.build(profile.link, configOptions(socksPort))
-            }
+            buildConfig(profile, candidates, socksPort)
         } catch (t: Throwable) {
             fail(getString(R.string.error_config, t.message ?: t.toString()))
             return
@@ -341,9 +338,27 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
      * pinned a flag, a spread over countries otherwise.
      */
     private fun candidatesFor(seed: Profile): List<Profile> {
+        // A WireGuard endpoint cannot join an outbound group, so a group of
+        // endpoints would be empty and the config would be rejected.
+        if (seed.link.startsWith(Warp.SCHEME)) return listOf(seed)
         if (!Store.autoSelect.value) return listOf(seed)
         if (racing && !hadSelection) return Store.autoCandidates(AUTO_CANDIDATES)
         return Store.countryCandidates(seed, COUNTRY_CANDIDATES)
+    }
+
+    /**
+     * Races the candidates when there is more than one, and falls back to the
+     * chosen server when the group cannot be built for any reason.
+     */
+    private fun buildConfig(seed: Profile, candidates: List<Profile>, socksPort: Int): String {
+        if (racing && candidates.size > 1) {
+            val grouped = runCatching {
+                ConfigBuilder.buildAuto(candidates.map { it.link }, configOptions(socksPort))
+            }.getOrNull()
+            if (grouped != null) return grouped
+            TunnelState.log("candidate group unusable, using ${seed.name}")
+        }
+        return ConfigBuilder.build(seed.link, configOptions(socksPort))
     }
 
     private fun configOptions(socksPort: Int) = ConfigBuilder.Options(
@@ -443,12 +458,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             try {
                 val port = freePort()
                 TunnelState.setSocksPort(port)
-                val candidates = candidatesFor(profile)
-                val config = if (racing && candidates.size > 1) {
-                    ConfigBuilder.buildAuto(candidates.map { it.link }, configOptions(port))
-                } else {
-                    ConfigBuilder.build(profile.link, configOptions(port))
-                }
+                val config = buildConfig(profile, candidatesFor(profile), port)
                 commandServer?.startOrReloadService(config, OverrideOptions())
                 onConnected(profile)
             } catch (t: Throwable) {

@@ -21,7 +21,7 @@ object ConfigBuilder {
     private const val DNS_PROXY = "dns-proxy"
 
     /** Reachable from filtered networks; Cloudflare is not used on purpose. */
-    private const val HEALTH_CHECK_URL = "http://www.gstatic.com/generate_204"
+    private const val HEALTH_CHECK_URL = "https://cp.cloudflare.com/generate_204"
 
     /** Used when the user did not pick a DNS server. */
     const val DEFAULT_DNS = "https://1.1.1.1/dns-query"

@@ -88,6 +88,7 @@ object Store {
         dnsServer.value = prefs.getString(KEY_DNS_SERVER, DEFAULT_DNS_SERVER) ?: DEFAULT_DNS_SERVER
         autoSelect.value = prefs.getBoolean(KEY_AUTO_SELECT, true)
         autoTest.value = prefs.getBoolean(KEY_AUTO_TEST, true)
+        torMode.value = prefs.getBoolean(TOR_KEY, false)
 
         profiles.value = readProfiles()
         val storedSources = readSources(prefs.getString(KEY_SOURCES, null))
@@ -145,7 +146,7 @@ object Store {
     private const val TOR_KEY = "tor_mode"
 
     /** Route everything through the Orbot app instead of a proxy server. */
-    val torMode = MutableStateFlow(prefs.getBoolean(TOR_KEY, false))
+    val torMode = MutableStateFlow(false)
 
     fun setTorMode(enabled: Boolean) {
         prefs.edit().putBoolean(TOR_KEY, enabled).apply()

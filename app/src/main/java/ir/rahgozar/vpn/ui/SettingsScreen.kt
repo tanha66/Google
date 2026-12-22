@@ -79,7 +79,9 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             coreLogs = withContext(Dispatchers.IO) {
                 runCatching {
                     val file = RahgozarVpnService.coreLogFile(context)
-                    if (file.exists()) file.readLines().takeLast(200) else emptyList()
+                    val core = if (file.exists()) file.readLines().takeLast(200) else emptyList()
+                    val crash = java.io.File(context.filesDir, "crash.log")
+                    if (crash.exists()) listOf("--- crash ---") + crash.readLines().take(40) + core else core
                 }.getOrDefault(emptyList())
             }
         }

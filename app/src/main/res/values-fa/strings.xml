@@ -126,4 +126,9 @@
     <string name="settings_mux">چندگانه‌سازی اتصال (mux)</string>
     <string name="settings_mux_desc">چند جریان را در یک اتصال می‌پیچد تا فیلترهای طول‌محور چیزی نفهمند. فقط اگر سرور پشتیبانی کند کار می‌کند؛ اگر سرور جواب می‌دهد ولی چیزی باز نمی‌شود، اول این را خاموش کن.</string>
     <string name="servers_port443_only">فقط پورت ۴۴۳</string>
+    <string name="servers_survivable_only">فقط Reality / QUIC</string>
+    <string name="scan_run">اسکن روش دست‌داد</string>
+    <string name="scan_running">در حال اسکن…</string>
+    <string name="scan_ok">این سرور با %1$s کار می‌کند</string>
+    <string name="scan_failed">هیچ حالتی داده را رد نکرد: شبکه این سرور را می‌بندد</string>
 </resources>

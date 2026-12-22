@@ -133,4 +133,9 @@
     <string name="settings_mux">Multiplex the connection</string>
     <string name="settings_mux_desc">Packs several streams into one connection so length based filters see noise. Only works if the server supports it; if a server answers but nothing loads, turn this off first.</string>
     <string name="servers_port443_only">Only port 443</string>
+    <string name="servers_survivable_only">Only Reality / QUIC</string>
+    <string name="scan_run">Scan handshake variants</string>
+    <string name="scan_running">Scanning…</string>
+    <string name="scan_ok">This server works with %1$s</string>
+    <string name="scan_failed">No variant carried data: the network is cutting this server</string>
 </resources>

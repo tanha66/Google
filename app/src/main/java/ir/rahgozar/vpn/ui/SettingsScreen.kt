@@ -38,6 +38,7 @@ import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.core.Core
 import ir.rahgozar.vpn.data.Store
 import ir.rahgozar.vpn.net.Diagnostics
+import ir.rahgozar.vpn.net.SpeedTester
 import ir.rahgozar.vpn.net.Warp
 import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.launch
@@ -55,6 +56,7 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     val tlsFragment by Store.tlsFragment.collectAsState()
     val mux by Store.mux.collectAsState()
     var addingWarp by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
     val logs by TunnelState.logs.collectAsState()
 
     var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
@@ -215,6 +217,38 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             },
         ) {
             Text(stringResource(if (checking) R.string.diag_running else R.string.diag_run))
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = !scanning,
+            onClick = {
+                val profile = Store.selectedProfile()
+                if (profile == null) {
+                    Store.showMessage(context.getString(R.string.servers_empty))
+                    return@Button
+                }
+                scanning = true
+                scope.launch {
+                    val variants = SpeedTester.scanTransports(profile)
+                    scanning = false
+                    for (variant in variants) {
+                        TunnelState.log(
+                            "scan ${profile.name}: ${variant.label} -> " +
+                                (if (variant.ok) "ok " else "fail ") + variant.detail,
+                        )
+                    }
+                    val winner = variants.firstOrNull { it.ok }
+                    Store.showMessage(
+                        if (winner != null) {
+                            context.getString(R.string.scan_ok, winner.label)
+                        } else {
+                            context.getString(R.string.scan_failed)
+                        },
+                    )
+                }
+            },
+        ) {
+            Text(stringResource(if (scanning) R.string.scan_running else R.string.scan_run))
         }
         for (stage in stages) {
             Spacer(Modifier.height(6.dp))

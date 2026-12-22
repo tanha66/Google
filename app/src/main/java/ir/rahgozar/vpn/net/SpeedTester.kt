@@ -96,6 +96,33 @@ object SpeedTester {
         val error: String?,
     )
 
+    /** One handshake combination and what it did. */
+    class Variant(val label: String, val ok: Boolean, val detail: String)
+
+    /**
+     * Tries every handshake combination against one server, so the app can say
+     * which one carries data instead of leaving the user to guess.
+     */
+    suspend fun scanTransports(profile: Profile): List<Variant> = withContext(Dispatchers.IO) {
+        val variants = ArrayList<Variant>()
+        for ((fragment, mux) in listOf(true to false, true to true, false to false, false to true)) {
+            val label = "fragment=${if (fragment) "on" else "off"} mux=${if (mux) "on" else "off"}"
+            val outcome = runCatching { testOne(profile, fragment, mux) }.getOrNull()
+            variants.add(
+                Variant(
+                    label = label,
+                    ok = outcome?.ok == true,
+                    detail = when {
+                        outcome == null -> "failed"
+                        outcome.ok -> "${outcome.latencyMs} ms"
+                        else -> outcome.error ?: "no response"
+                    },
+                ),
+            )
+        }
+        variants
+    }
+
     /** Writes a measurement back into the profile list. */
     fun record(profile: Profile, outcome: Outcome) {
         Store.updateProfile(

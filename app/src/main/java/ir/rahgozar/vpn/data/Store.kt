@@ -2,6 +2,7 @@ package ir.rahgozar.vpn.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import ir.rahgozar.vpn.core.Transports
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -154,6 +155,9 @@ object Store {
             { it.dead },
             { !it.tested },
             { it.speedKbps <= 0 },
+            // Reality and QUIC first among the unmeasured ones: the others are
+            // the transports that complete a handshake and then carry nothing.
+            { Transports.of(it).rank },
             { -it.speedKbps },
             { if (it.latencyMs <= 0) Int.MAX_VALUE else it.latencyMs },
             // Iranian mobile networks drop non-standard ports to foreign

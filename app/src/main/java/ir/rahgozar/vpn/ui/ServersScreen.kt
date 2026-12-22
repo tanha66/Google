@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.rahgozar.vpn.R
+import ir.rahgozar.vpn.core.Transports
 import ir.rahgozar.vpn.data.Countries
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
@@ -90,17 +91,19 @@ fun ServersScreen(onConnect: () -> Unit) {
     var filter by remember { mutableStateOf("") }
     var healthyOnly by remember { mutableStateOf(false) }
     var port443Only by remember { mutableStateOf(false) }
+    var survivableOnly by remember { mutableStateOf(false) }
     var showList by remember { mutableStateOf(false) }
 
     val connected = status == TunnelState.Status.CONNECTED || status == TunnelState.Status.CONNECTING
 
-    val visible = remember(profiles, filter, healthyOnly, port443Only) {
+    val visible = remember(profiles, filter, healthyOnly, port443Only, survivableOnly) {
         val base = if (healthyOnly) profiles.filter { !it.dead && it.tested } else profiles
         val ports = if (port443Only) base.filter { it.port == 443 } else base
+        val survivable = if (survivableOnly) ports.filter { Transports.survivesIran(it) } else ports
         val matching = if (filter.isBlank()) {
-            ports
+            survivable
         } else {
-            ports.filter { profile ->
+            survivable.filter { profile ->
                 profile.name.contains(filter, ignoreCase = true) ||
                     profile.server.contains(filter, ignoreCase = true) ||
                     profile.protocol.contains(filter, ignoreCase = true)
@@ -293,6 +296,14 @@ fun ServersScreen(onConnect: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Switch(checked = port443Only, onCheckedChange = { port443Only = it })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.servers_survivable_only),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = survivableOnly, onCheckedChange = { survivableOnly = it })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -491,7 +502,8 @@ private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit)
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = profile.protocol + " · " + profile.server + ":" + profile.port,
+                    text = profile.protocol + " · " + Transports.of(profile).label +
+                        " · " + profile.server + ":" + profile.port,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

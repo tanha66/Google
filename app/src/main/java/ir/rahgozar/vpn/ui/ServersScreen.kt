@@ -32,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -133,7 +134,11 @@ fun ServersScreen(onConnect: () -> Unit) {
     fun recordOutcome(profile: Profile, outcome: SpeedTester.Outcome) =
         SpeedTester.record(profile, outcome)
 
-    fun runTests(targets: List<Profile>, onFinished: () -> Unit = {}) {
+    fun runTests(
+        targets: List<Profile>,
+        autoConnect: Boolean = false,
+        onFinished: () -> Unit = {},
+    ) {
         if (connected) {
             Store.showMessage(context.getString(R.string.servers_test_needs_disconnect))
             return
@@ -147,7 +152,14 @@ fun ServersScreen(onConnect: () -> Unit) {
             onResult = { profile, outcome -> recordOutcome(profile, outcome) },
             onFinished = {
                 onFinished()
-                Store.showMessage(context.getString(R.string.servers_test_done, targets.size))
+                val best = Store.bestProfile()
+                if (autoConnect && best != null && !best.dead) {
+                    Store.setSelected(best)
+                    Store.showMessage(context.getString(R.string.servers_test_done, targets.size))
+                    Handler(Looper.getMainLooper()).post { onConnect() }
+                } else {
+                    Store.showMessage(context.getString(R.string.servers_test_done, targets.size))
+                }
             },
         )
     }
@@ -256,6 +268,14 @@ fun ServersScreen(onConnect: () -> Unit) {
                         if (testing) R.string.servers_test_stop else R.string.servers_test,
                     ),
                 )
+            }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(
+                enabled = !testing && visible.isNotEmpty(),
+                onClick = { runTests(visible, autoConnect = true) },
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(stringResource(R.string.servers_test_all))
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

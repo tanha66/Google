@@ -2,6 +2,7 @@ package ir.rahgozar.vpn.net
 
 import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.data.Profile
+import ir.rahgozar.vpn.service.RahgozarVpnService
 import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,6 +69,7 @@ object Diagnostics {
     private fun directServer(profile: Profile): Stage {
         val result = runCatching {
             Socket().use { socket ->
+                RahgozarVpnService.protectSocket(socket)
                 socket.connect(InetSocketAddress(profile.server, profile.port), TIMEOUT_MS)
             }
         }

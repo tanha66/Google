@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.URL
 
 /**
@@ -83,6 +84,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     )
 
     override fun onCreate() {
+        running = this
         super.onCreate()
         platform = AndroidPlatform(
             vpnService = this,
@@ -117,6 +119,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             runCatching { server.close() }
         }
         platform.closeTun()
+        running = null
         super.onDestroy()
     }
 
@@ -646,6 +649,16 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
         /** The core appends here; the report reads the tail of it. */
         fun coreLogFile(context: Context): File = File(context.filesDir, "core.log")
+
+        @Volatile
+        private var running: RahgozarVpnService? = null
+
+        /**
+         * Keeps a probe socket out of the tun. Without this the check dials the
+         * proxy server through the proxy itself and always gets a refusal.
+         */
+        fun protectSocket(socket: Socket): Boolean =
+            runCatching { running?.protect(socket) }.getOrDefault(false)
 
         private const val HEALTH_INTERVAL_MS = 10_000L
         private const val HEALTH_TIMEOUT_MS = 5_000

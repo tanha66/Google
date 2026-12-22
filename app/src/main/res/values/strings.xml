@@ -150,4 +150,5 @@
     <string name="smart_failed">None of the tested servers carried data</string>
     <string name="report_core_section">sing-box log</string>
     <string name="report_share">Share</string>
+    <string name="servers_test_all">Test all</string>
 </resources>

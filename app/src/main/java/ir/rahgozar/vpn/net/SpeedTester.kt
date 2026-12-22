@@ -11,6 +11,9 @@ import ir.rahgozar.vpn.data.Store
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -19,6 +22,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.Semaphore
 
 /**
  * Measures how a single configuration behaves: first the time to first byte
@@ -34,6 +38,9 @@ object SpeedTester {
     private const val CONNECT_TIMEOUT_MS = 4000
     private const val SPEED_BYTES = 1_200_000
     private const val SPEED_BUDGET_MS = 3000L
+
+    /** Deep tests that may run at the same time; each one owns a core. */
+    private const val TEST_WORKERS = 3
 
     /**
      * Ordered by how reachable they are from the networks this app is meant
@@ -55,6 +62,8 @@ object SpeedTester {
         "https://speed.cloudflare.com/__down?bytes=1500000",
     )
 
+    private val gate = Semaphore(TEST_WORKERS)
+
     val testing = MutableStateFlow(false)
     val done = MutableStateFlow(0)
     val total = MutableStateFlow(0)
@@ -63,7 +72,6 @@ object SpeedTester {
     private var cancelled = false
 
     private val platform by lazy { StubPlatform() }
-    private val runLock = Any()
 
     /** The run must outlive the screen that started it. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -179,27 +187,31 @@ object SpeedTester {
             onResult(profile, Outcome(-1, -1, false, "unreachable"))
             done.value += 1
         }
-        for (profile in alive) {
-            if (cancelled) break
-            var outcome = try {
-                testOne(profile)
-            } catch (t: Throwable) {
-                Log.w(TAG, "test failed for ${profile.name}", t)
-                Outcome(-1, -1, false, t.message ?: t.javaClass.simpleName)
-            }
-            if (!outcome.ok && Store.mux.value && !cancelled) {
-                // Mux has to be supported by the server; a server that answers
-                // without it is a working server, not a dead one.
-                val plain = runCatching { testOne(profile, mux = false) }.getOrNull()
-                if (plain != null && plain.ok) {
-                    Store.setMux(false)
-                    outcome = plain
+        coroutineScope {
+            alive.map { profile ->
+                async(Dispatchers.IO) {
+                    if (cancelled) return@async
+                    var outcome = try {
+                        testOne(profile)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "test failed for ${profile.name}", t)
+                        Outcome(-1, -1, false, t.message ?: t.javaClass.simpleName)
+                    }
+                    if (!outcome.ok && Store.mux.value && !cancelled) {
+                        // Mux has to be supported by the server; a server that
+                        // answers without it is a working server, not a dead one.
+                        val plain = runCatching { testOne(profile, mux = false) }.getOrNull()
+                        if (plain != null && plain.ok) {
+                            Store.setMux(false)
+                            outcome = plain
+                        }
+                    }
+                    // A cancelled measurement says nothing about the server.
+                    if (cancelled) return@async
+                    onResult(profile, outcome)
+                    done.value += 1
                 }
-            }
-            // A cancelled measurement says nothing about the server.
-            if (cancelled) break
-            onResult(profile, outcome)
-            done.value += 1
+            }.awaitAll()
         }
     }
 
@@ -208,7 +220,10 @@ object SpeedTester {
         fragment: Boolean = Store.tlsFragment.value,
         mux: Boolean = Store.mux.value,
     ): Outcome {
-        synchronized(runLock) {
+        // A deep test runs a whole core, so only a few may run at once; the
+        // gate replaces a global lock so a sweep finishes in a third of the time.
+        gate.acquire()
+        try {
             if (cancelled) return Outcome(-1, -1, false, "cancelled")
             val outbound = LinkParser.parse(profile.link, "", 0)?.outbound
                 ?: return Outcome(-1, -1, false, "unsupported link")
@@ -270,6 +285,8 @@ object SpeedTester {
                 runCatching { server.closeService() }
                 runCatching { server.close() }
             }
+        } finally {
+            gate.release()
         }
     }
 

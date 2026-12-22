@@ -658,7 +658,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
          * proxy server through the proxy itself and always gets a refusal.
          */
         fun protectSocket(socket: Socket): Boolean =
-            runCatching { running?.protect(socket) }.getOrDefault(false)
+            runCatching { running?.protect(socket) }.getOrNull() == true
 
         private const val HEALTH_INTERVAL_MS = 10_000L
         private const val HEALTH_TIMEOUT_MS = 5_000

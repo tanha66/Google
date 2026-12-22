@@ -65,6 +65,14 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     val torMode by Store.torMode.collectAsState()
     val logs by TunnelState.logs.collectAsState()
+
+    var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
+    var showLogs by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var stages by remember { mutableStateOf(emptyList<Diagnostics.Stage>()) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
     var coreLogs by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(showLogs) {
         if (showLogs) {
@@ -76,13 +84,6 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             }
         }
     }
-
-    var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
-    var showLogs by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(false) }
-    var stages by remember { mutableStateOf(emptyList<Diagnostics.Stage>()) }
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     Column(
         modifier = Modifier

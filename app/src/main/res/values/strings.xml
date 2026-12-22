@@ -138,4 +138,10 @@
     <string name="scan_running">Scanning…</string>
     <string name="scan_ok">This server works with %1$s</string>
     <string name="scan_failed">No variant carried data: the network is cutting this server</string>
+    <string name="tor_title">Tor</string>
+    <string name="tor_desc">Tor is blocked directly in Iran. Install Orbot, add Snowflake or obfs4 bridges inside it, enable its SOCKS proxy on port 9050, then turn this on. Expect a slow but censorship resistant connection.</string>
+    <string name="tor_switch">Route everything through Orbot</string>
+    <string name="tor_switch_desc">Reconnect after changing this</string>
+    <string name="tor_reconnect">Reconnect to apply</string>
+    <string name="tor_install">Install Orbot</string>
 </resources>

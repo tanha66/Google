@@ -1,5 +1,7 @@
 package ir.rahgozar.vpn.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +59,7 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     val mux by Store.mux.collectAsState()
     var addingWarp by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
+    val torMode by Store.torMode.collectAsState()
     val logs by TunnelState.logs.collectAsState()
 
     var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
@@ -197,6 +200,33 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             },
         ) {
             Text(stringResource(if (addingWarp) R.string.warp_adding else R.string.warp_add))
+        }
+
+        SectionTitle(stringResource(R.string.tor_title))
+        Text(
+            text = stringResource(R.string.tor_desc),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SwitchRow(
+            title = stringResource(R.string.tor_switch),
+            subtitle = stringResource(R.string.tor_switch_desc),
+            checked = torMode,
+            onCheckedChange = {
+                Store.setTorMode(it)
+                Store.showMessage(context.getString(R.string.tor_reconnect))
+            },
+        )
+        TextButton(
+            onClick = {
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://f-droid.org/packages/org.torproject.android/"),
+                )
+                runCatching { context.startActivity(intent) }
+            },
+        ) {
+            Text(stringResource(R.string.tor_install))
         }
 
         SectionTitle(stringResource(R.string.diag_title))

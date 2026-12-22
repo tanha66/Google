@@ -23,6 +23,10 @@ object ConfigBuilder {
     /** Reachable from filtered networks; Cloudflare is not used on purpose. */
     private const val HEALTH_CHECK_URL = "https://cp.cloudflare.com/generate_204"
 
+    /** Orbot's SOCKS port; the app must be told to exclude Orbot from the tun. */
+    const val TOR_SOCKS_PORT = 9050
+    private const val TAG_TOR = "tor"
+
     /** Used when the user did not pick a DNS server. */
     const val DEFAULT_DNS = "https://1.1.1.1/dns-query"
 
@@ -129,6 +133,94 @@ object ConfigBuilder {
         }
         if (candidates.isEmpty()) throw IllegalArgumentException("no usable candidates")
         return buildAll(candidates, options, race = candidates.size > 1)
+    }
+
+    /**
+     * A tunnel whose only exit is the Tor SOCKS port of the Orbot app.
+     *
+     * Tor cannot be reached directly from Iran, so the user configures bridges
+     * (Snowflake or obfs4) inside Orbot; this app only hands it the traffic and
+     * keeps its own sockets out of the tun.
+     */
+    fun buildTor(options: Options): String {
+        val address = JSONArray()
+        address.put("${TunSpec.IPV4_ADDRESS}/${TunSpec.IPV4_PREFIX}")
+        if (options.ipv6) address.put("${TunSpec.IPV6_ADDRESS}/${TunSpec.IPV6_PREFIX}")
+
+        val rules = JSONArray()
+        rules.put(JSONObject().put("action", "sniff"))
+        rules.put(
+            JSONObject().apply {
+                put("protocol", "dns")
+                put("action", "hijack-dns")
+            },
+        )
+
+        val outbounds = JSONArray()
+        outbounds.put(
+            JSONObject().apply {
+                put("type", "socks")
+                put("tag", TAG_TOR)
+                put("server", "127.0.0.1")
+                put("server_port", TOR_SOCKS_PORT)
+                put("version", "5")
+            },
+        )
+        outbounds.put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
+
+        val config = JSONObject()
+        config.put("log", JSONObject().apply { put("level", "warn"); put("timestamp", true) })
+        config.put(
+            "dns",
+            JSONObject().apply {
+                // DNS over TCP through Tor: UDP is not carried by a SOCKS proxy.
+                put(
+                    "servers",
+                    JSONArray().put(
+                        JSONObject().apply {
+                            put("type", "tcp")
+                            put("tag", "dns-tor")
+                            put("server", "1.1.1.1")
+                            put("detour", TAG_TOR)
+                        },
+                    ),
+                )
+                put("final", "dns-tor")
+                put("strategy", if (options.ipv6) "prefer_ipv4" else "ipv4_only")
+            },
+        )
+        val inbounds = JSONArray().put(
+            JSONObject().apply {
+                put("type", "tun")
+                put("tag", "tun-in")
+                put("address", address)
+                put("mtu", TunSpec.MTU)
+                put("auto_route", true)
+                put("strict_route", false)
+                put("stack", "mixed")
+            },
+        )
+        if (options.socksPort > 0) {
+            inbounds.put(
+                JSONObject().apply {
+                    put("type", "socks")
+                    put("tag", "socks-in")
+                    put("listen", "127.0.0.1")
+                    put("listen_port", options.socksPort)
+                },
+            )
+        }
+        config.put("inbounds", inbounds)
+        config.put("outbounds", outbounds)
+        config.put(
+            "route",
+            JSONObject().apply {
+                put("rules", rules)
+                put("final", TAG_TOR)
+                put("auto_detect_interface", true)
+            },
+        )
+        return config.toString(2)
     }
 
     fun build(outbound: JSONObject, options: Options): String =

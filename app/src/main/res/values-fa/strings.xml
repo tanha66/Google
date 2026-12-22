@@ -131,4 +131,10 @@
     <string name="scan_running">در حال اسکن…</string>
     <string name="scan_ok">این سرور با %1$s کار می‌کند</string>
     <string name="scan_failed">هیچ حالتی داده را رد نکرد: شبکه این سرور را می‌بندد</string>
+    <string name="tor_title">تور (Tor)</string>
+    <string name="tor_desc">تور به‌صورت مستقیم در ایران بسته است. برنامهٔ Orbot را نصب کن، داخلش بریج Snowflake یا obfs4 اضافه کن، پروکسی SOCKS آن را روی پورت ۹۰۵۰ روشن کن، بعد این گزینه را روشن کن. سرعت کم است ولی از فیلتر عبور می‌کند.</string>
+    <string name="tor_switch">همهٔ ترافیک از Orbot عبور کند</string>
+    <string name="tor_switch_desc">بعد از تغییر، دوباره وصل شو</string>
+    <string name="tor_reconnect">برای اعمال، دوباره وصل شو</string>
+    <string name="tor_install">نصب Orbot</string>
 </resources>

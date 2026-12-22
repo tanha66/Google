@@ -140,6 +140,18 @@ object Store {
         persistProfiles()
     }
 
+    // ---- Tor ------------------------------------------------------------
+
+    private const val TOR_KEY = "tor_mode"
+
+    /** Route everything through the Orbot app instead of a proxy server. */
+    val torMode = MutableStateFlow(prefs.getBoolean(TOR_KEY, false))
+
+    fun setTorMode(enabled: Boolean) {
+        prefs.edit().putBoolean(TOR_KEY, enabled).apply()
+        torMode.value = enabled
+    }
+
     fun markDead(profile: Profile?, dead: Boolean) {
         val target = profile ?: return
         val current = profiles.value.firstOrNull { it.id == target.id } ?: return

@@ -70,6 +70,17 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     @Volatile
     private var hadSelection = false
 
+    /** Stands in for a server when the tunnel ends in Tor. */
+    private val TOR_PROFILE = Profile(
+        id = "tor",
+        name = "Tor (Orbot)",
+        link = "",
+        protocol = "Tor",
+        server = "127.0.0.1",
+        port = ConfigBuilder.TOR_SOCKS_PORT,
+        source = "builtin",
+    )
+
     override fun onCreate() {
         super.onCreate()
         platform = AndroidPlatform(
@@ -118,6 +129,11 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
         if (!Core.isAvailable && !Core.setup(this)) {
             fail(Core.setupError ?: getString(R.string.error_core_missing))
+            return
+        }
+
+        if (Store.torMode.value) {
+            startTor()
             return
         }
 
@@ -189,6 +205,48 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     }
 
     /**
+     * Tor mode: no proxy server is involved, the whole tunnel ends in Orbot's
+     * SOCKS port. Bridges and the Tor connection itself belong to Orbot.
+     */
+    private fun startTor() {
+        val socksPort = freePort()
+        TunnelState.setSocksPort(socksPort)
+        racing = false
+        currentProfileId = null
+        val config = try {
+            ConfigBuilder.buildTor(configOptions(socksPort))
+        } catch (t: Throwable) {
+            fail(getString(R.string.error_config, t.message ?: t.toString()))
+            return
+        }
+        TunnelState.log("starting Tor through Orbot")
+        scope.launch {
+            var failure: Throwable? = null
+            try {
+                Core.checkConfig(config)
+                val server = Libbox.newCommandServer(this@RahgozarVpnService, platform)
+                    ?: throw IllegalStateException("core refused to create a command server")
+                try {
+                    server.start()
+                    server.startOrReloadService(config, OverrideOptions())
+                    commandServer = server
+                } catch (t: Throwable) {
+                    runCatching { server.close() }
+                    throw t
+                }
+                onConnected(TOR_PROFILE)
+            } catch (t: Throwable) {
+                Log.e(TAG, "unable to start Tor", t)
+                failure = t
+            } finally {
+                busy = false
+            }
+            val error = failure ?: return@launch
+            fail(getString(R.string.error_start, error.message ?: error.toString()))
+        }
+    }
+
+    /**
      * The configuration the tunnel should use: the selected one when it is not
      * known bad, otherwise the best measured / first untested one.
      */
@@ -233,6 +291,10 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             if (commandServer == null || currentProfileId != profile.id) return@launch
             if (probeTunnel(fast = true)) {
                 TunnelState.log("traffic check passed")
+                return@launch
+            }
+            if (Store.torMode.value) {
+                TunnelState.log("Tor carries no traffic: check Orbot and its bridges")
                 return@launch
             }
             // Separate the server from the device side before condemning it:
@@ -390,6 +452,10 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         }
         Store.markDead(failed, true)
         switches += 1
+        if (Store.torMode.value) {
+            fail(getString(R.string.error_no_working_profile))
+            return
+        }
         if (switches > MAX_AUTO_SWITCHES) {
             fail(getString(R.string.error_no_working_profile))
             return

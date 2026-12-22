@@ -61,6 +61,11 @@ class AndroidPlatform(
         if (allowBypass()) {
             builder.allowBypass()
         }
+        if (ir.rahgozar.vpn.data.Store.torMode.value) {
+            // Orbot has to reach the Tor network itself, so it must not be
+            // captured by this tun or its own traffic would loop back in.
+            runCatching { builder.addDisallowedApplication(ORBOT_PACKAGE) }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
         }
@@ -72,6 +77,10 @@ class AndroidPlatform(
     }
 
     // ---- sockets ---------------------------------------------------------
+
+    private companion object {
+        const val ORBOT_PACKAGE = "org.torproject.android"
+    }
 
     override fun usePlatformAutoDetectInterfaceControl(): Boolean = true
 

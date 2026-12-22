@@ -42,6 +42,10 @@ import ir.rahgozar.vpn.data.Store
 import ir.rahgozar.vpn.net.Diagnostics
 import ir.rahgozar.vpn.net.SpeedTester
 import ir.rahgozar.vpn.net.Warp
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ir.rahgozar.vpn.service.RahgozarVpnService
 import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.launch
 
@@ -61,6 +65,17 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     val torMode by Store.torMode.collectAsState()
     val logs by TunnelState.logs.collectAsState()
+    var coreLogs by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(showLogs) {
+        if (showLogs) {
+            coreLogs = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = RahgozarVpnService.coreLogFile(context)
+                    if (file.exists()) file.readLines().takeLast(200) else emptyList()
+                }.getOrDefault(emptyList())
+            }
+        }
+    }
 
     var dnsField by remember { mutableStateOf(Store.dnsServer.value) }
     var showLogs by remember { mutableStateOf(false) }
@@ -342,9 +357,42 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
                             Text(text = line, style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    if (coreLogs.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.report_core_section),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        for (line in coreLogs.takeLast(80)) {
+                            Text(text = line, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             },
             confirmButton = {
+                TextButton(onClick = {
+                    val version = runCatching {
+                        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                    }.getOrNull() ?: "?"
+                    val report = buildString {
+                        appendLine("Rahgozar $version · core ${Core.version()}")
+                        appendLine("--- app ---")
+                        logs.forEach { appendLine(it) }
+                        appendLine("--- core ---")
+                        coreLogs.takeLast(200).forEach { appendLine(it) }
+                    }
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Rahgozar report")
+                        putExtra(Intent.EXTRA_TEXT, report)
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(intent, null)) }
+                }) {
+                    Text(stringResource(R.string.report_share))
+                }
+            },
+            dismissButton = {
                 TextButton(onClick = { showLogs = false }) {
                     Text(stringResource(R.string.sources_cancel))
                 }

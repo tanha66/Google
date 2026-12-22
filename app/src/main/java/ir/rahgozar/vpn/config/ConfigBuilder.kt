@@ -43,6 +43,8 @@ object ConfigBuilder {
         val fragment: Boolean = true,
         /** Multiplex streams inside one connection, see [harden]. */
         val mux: Boolean = false,
+        /** Where the core writes its own log, null to keep it off disk. */
+        val logPath: String? = null,
     )
 
     private class DnsTarget(
@@ -169,7 +171,11 @@ object ConfigBuilder {
         outbounds.put(JSONObject().put("type", "direct").put("tag", TAG_DIRECT))
 
         val config = JSONObject()
-        config.put("log", JSONObject().apply { put("level", "warn"); put("timestamp", true) })
+        config.put("log", JSONObject().apply {
+            put("level", "info")
+            put("timestamp", true)
+            options.logPath?.let { put("output", it) }
+        })
         config.put(
             "dns",
             JSONObject().apply {
@@ -310,8 +316,11 @@ object ConfigBuilder {
         config.put(
             "log",
             JSONObject().apply {
-                put("level", "warn")
+                put("level", "info")
                 put("timestamp", true)
+                // The core's own view of a failed dial is the only way to tell
+                // a dead server from a blocked one, so keep it on disk.
+                options.logPath?.let { put("output", it) }
             },
         )
         config.put(

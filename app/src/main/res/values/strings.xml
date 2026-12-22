@@ -148,4 +148,6 @@
     <string name="smart_no_candidates">No Reality or QUIC server yet: update the sources first</string>
     <string name="smart_testing">Testing %1$d Reality/QUIC servers…</string>
     <string name="smart_failed">None of the tested servers carried data</string>
+    <string name="report_core_section">sing-box log</string>
+    <string name="report_share">Share</string>
 </resources>

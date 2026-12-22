@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.util.Log
+import java.io.File
 import androidx.core.app.ServiceCompat
 import io.nekohasekai.libbox.CommandServer
 import io.nekohasekai.libbox.CommandServerHandler
@@ -124,6 +125,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     private fun startTunnel(userInitiated: Boolean = false) {
         if (busy || commandServer != null) return
         busy = true
+        resetCoreLog()
         TunnelState.setStatus(TunnelState.Status.CONNECTING)
         startForegroundWith(getString(R.string.notification_connecting))
 
@@ -432,7 +434,12 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         socksPort = socksPort,
         fragment = Store.tlsFragment.value,
         mux = Store.mux.value,
+        logPath = coreLogFile(this).absolutePath,
     )
+
+    private fun resetCoreLog() {
+        runCatching { coreLogFile(this).writeText("") }
+    }
 
     /** A loopback port the core can listen on for the connection check. */
     private fun freePort(): Int = runCatching {
@@ -636,6 +643,9 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
     companion object {
         private const val TAG = "RahgozarVpn"
+
+        /** The core appends here; the report reads the tail of it. */
+        fun coreLogFile(context: Context): File = File(context.filesDir, "core.log")
 
         private const val HEALTH_INTERVAL_MS = 10_000L
         private const val HEALTH_TIMEOUT_MS = 5_000

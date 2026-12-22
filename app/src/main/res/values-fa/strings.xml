@@ -141,4 +141,6 @@
     <string name="smart_no_candidates">سرور Reality یا QUIC نداری: اول منابع را به‌روزرسانی کن</string>
     <string name="smart_testing">در حال تست %1$d سرور Reality/QUIC…</string>
     <string name="smart_failed">هیچ‌کدام از سرورهای تست‌شده داده را رد نکرد</string>
+    <string name="report_core_section">لاگ هستهٔ sing-box</string>
+    <string name="report_share">اشتراک‌گذاری</string>
 </resources>

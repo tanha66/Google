@@ -41,6 +41,7 @@ fun RahgozarApp(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onLanguageChanged: () -> Unit,
+    onSmartConnect: () -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(0) }
     val status by TunnelState.status.collectAsState()
@@ -133,6 +134,7 @@ fun RahgozarApp(
                     onConnect = onConnect,
                     onDisconnect = onDisconnect,
                     onUpdateSources = { scope.launch { loadServers() } },
+                    onSmartConnect = onSmartConnect,
                 )
 
                 1 -> ServersScreen(onConnect = onConnect)

@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import ir.rahgozar.vpn.R
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.SpeedTester
 import ir.rahgozar.vpn.service.RahgozarVpnService
 import ir.rahgozar.vpn.service.TunnelState
 
@@ -34,6 +35,11 @@ class MainActivity : ComponentActivity() {
                 RahgozarRoot()
             }
         }
+    }
+
+    private companion object {
+        /** Reality/QUIC servers measured before a smart connect picks one. */
+        const val SMART_TEST_BATCH = 12
     }
 
     @Composable
@@ -76,6 +82,32 @@ class MainActivity : ComponentActivity() {
                 }
             },
             onDisconnect = { RahgozarVpnService.stop(context) },
+            onSmartConnect = {
+                val candidates = Store.survivableCandidates(SMART_TEST_BATCH)
+                if (candidates.isEmpty()) {
+                    Store.showMessage(context.getString(R.string.smart_no_candidates))
+                } else {
+                    Store.showMessage(context.getString(R.string.smart_testing, candidates.size))
+                    SpeedTester.start(
+                        targets = candidates,
+                        onResult = { profile, outcome -> SpeedTester.record(profile, outcome) },
+                        onFinished = {
+                            val best = Store.bestProfile()
+                            if (best == null) {
+                                Store.showMessage(context.getString(R.string.smart_failed))
+                            } else {
+                                Store.setSelected(best)
+                                val prepareIntent: Intent? = VpnService.prepare(context)
+                                if (prepareIntent != null) {
+                                    vpnPermissionLauncher.launch(prepareIntent)
+                                } else {
+                                    RahgozarVpnService.start(context)
+                                }
+                            }
+                        },
+                    )
+                }
+            },
             onLanguageChanged = { recreate() },
         )
     }

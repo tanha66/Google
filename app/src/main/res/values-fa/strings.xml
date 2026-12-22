@@ -137,4 +137,8 @@
     <string name="tor_switch_desc">بعد از تغییر، دوباره وصل شو</string>
     <string name="tor_reconnect">برای اعمال، دوباره وصل شو</string>
     <string name="tor_install">نصب Orbot</string>
+    <string name="home_smart_connect">اتصال هوشمند (Reality / QUIC)</string>
+    <string name="smart_no_candidates">سرور Reality یا QUIC نداری: اول منابع را به‌روزرسانی کن</string>
+    <string name="smart_testing">در حال تست %1$d سرور Reality/QUIC…</string>
+    <string name="smart_failed">هیچ‌کدام از سرورهای تست‌شده داده را رد نکرد</string>
 </resources>

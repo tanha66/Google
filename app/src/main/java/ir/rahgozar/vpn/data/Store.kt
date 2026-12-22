@@ -40,7 +40,7 @@ object Store {
     private const val MAX_PER_COUNTRY_AUTO = 3
 
     /** Bumped when the built-in source list changes; user sources are kept. */
-    private const val SOURCES_VERSION = 3
+    private const val SOURCES_VERSION = 4
 
     /** Keep in sync with [ir.rahgozar.vpn.config.ConfigBuilder.DEFAULT_DNS]. */
     private const val DEFAULT_DNS_SERVER = "https://1.1.1.1/dns-query"
@@ -238,10 +238,18 @@ object Store {
             compareBy<Profile>(
                 { it.dead },
                 { it.tested },
+                // Untested Reality and QUIC servers get the first slots: they
+                // are the only families that still pass Iranian carriers.
+                { Transports.of(it).rank },
                 { -it.speedKbps },
                 { sourceRank(it) },
             ),
         )
+        .take(limit)
+
+    /** Reality and QUIC only, best first: what a smart connect tries. */
+    fun survivableCandidates(limit: Int): List<Profile> = rankedProfiles()
+        .filter { !it.dead && Transports.survivesIran(it) }
         .take(limit)
 
     fun removeProfile(profile: Profile) {
@@ -358,15 +366,33 @@ object Store {
             enabled = true,
         ),
         Source(
-            id = "mahdi0024",
-            name = "ProxyCollector (Mahdi0024)",
-            url = "https://raw.githubusercontent.com/Mahdi0024/ProxyCollector/master/sub/proxies.txt",
-            enabled = true,
-        ),
-        Source(
             id = "barry-far",
             name = "V2ray-Config (barry-far)",
             url = "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
+            enabled = true,
+        ),
+        Source(
+            id = "tgparse",
+            name = "Mixed pool (TGParse)",
+            url = "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/mixed",
+            enabled = true,
+        ),
+        Source(
+            id = "tgparse-hy2",
+            name = "Hysteria2 only (TGParse)",
+            url = "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/hysteria2",
+            enabled = true,
+        ),
+        Source(
+            id = "aliilapro",
+            name = "Mixed pool (ALIILAPRO)",
+            url = "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+            enabled = true,
+        ),
+        Source(
+            id = "ermaozi",
+            name = "Reality + Hysteria2 (ermaozi)",
+            url = "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
             enabled = true,
         ),
     )
@@ -380,7 +406,8 @@ object Store {
         if (version >= SOURCES_VERSION) return
         val legacyIds = setOf(
             "barry-far", "mahdibland", "epodonios", "raydikal", "solispirit", "aliilapro",
-            "raydikal-verified", "raydikal-google", "mahdi0024",
+            "raydikal-verified", "raydikal-google", "mahdi0024", "tgparse",
+            "tgparse-hy2", "aliilapro", "ermaozi",
         )
         val previous = sources.value.associateBy { it.id }
         val custom = sources.value.filterNot { it.id in legacyIds }

@@ -144,4 +144,8 @@
     <string name="tor_switch_desc">Reconnect after changing this</string>
     <string name="tor_reconnect">Reconnect to apply</string>
     <string name="tor_install">Install Orbot</string>
+    <string name="home_smart_connect">Smart connect (Reality / QUIC)</string>
+    <string name="smart_no_candidates">No Reality or QUIC server yet: update the sources first</string>
+    <string name="smart_testing">Testing %1$d Reality/QUIC servers…</string>
+    <string name="smart_failed">None of the tested servers carried data</string>
 </resources>

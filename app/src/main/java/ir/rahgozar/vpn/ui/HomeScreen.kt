@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,6 +55,7 @@ fun HomeScreen(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onUpdateSources: () -> Unit,
+    onSmartConnect: () -> Unit = {},
 ) {
     val profiles by Store.profiles.collectAsState()
     val selectedId by Store.selectedId.collectAsState()
@@ -141,6 +143,12 @@ fun HomeScreen(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        if (!connected) {
+            TextButton(onClick = onSmartConnect, enabled = !preparing) {
+                Text(stringResource(R.string.home_smart_connect))
+            }
+        }
 
         Spacer(Modifier.height(24.dp))
 

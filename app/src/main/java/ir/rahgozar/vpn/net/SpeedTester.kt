@@ -8,6 +8,7 @@ import ir.rahgozar.vpn.core.StubPlatform
 import ir.rahgozar.vpn.core.TestCommandHandler
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.service.TestService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +65,10 @@ object SpeedTester {
 
     private val gate = Semaphore(TEST_WORKERS)
 
+    /** Set once by [ir.rahgozar.vpn.App]; lets a sweep survive the screen off. */
+    @Volatile
+    var appContext: android.content.Context? = null
+
     val testing = MutableStateFlow(false)
     val done = MutableStateFlow(0)
     val total = MutableStateFlow(0)
@@ -87,11 +92,13 @@ object SpeedTester {
     ) {
         if (targets.isEmpty()) return
         if (!testing.compareAndSet(expect = false, update = true)) return
+        appContext?.let(TestService::start)
         scope.launch {
             try {
                 runBatch(targets, onResult)
             } finally {
                 testing.value = false
+                appContext?.let(TestService::stop)
             }
             onFinished(targets.size)
         }
@@ -145,6 +152,7 @@ object SpeedTester {
 
     fun cancel() {
         cancelled = true
+        appContext?.let(TestService::stop)
     }
 
     /**

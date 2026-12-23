@@ -15,6 +15,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import android.provider.Settings
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -297,6 +299,17 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
             },
         ) {
             Text(stringResource(if (scanning) R.string.scan_running else R.string.scan_run))
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                runCatching { context.startActivity(intent) }
+            },
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Text(stringResource(R.string.settings_battery_free))
         }
         for (stage in stages) {
             Spacer(Modifier.height(6.dp))

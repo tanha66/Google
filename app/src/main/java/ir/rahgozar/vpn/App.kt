@@ -5,6 +5,7 @@ import android.util.Log
 import ir.rahgozar.vpn.core.Core
 import ir.rahgozar.vpn.core.LocalDns
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.SpeedTester
 
 class App : Application() {
 
@@ -15,6 +16,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        SpeedTester.appContext = this
         runCatching { Store.init(this) }.onFailure {
             startupError = it
             Log.e("Rahgozar", "startup failed", it)

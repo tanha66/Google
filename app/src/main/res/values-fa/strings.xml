@@ -144,4 +144,7 @@
     <string name="report_core_section">لاگ هستهٔ sing-box</string>
     <string name="report_share">اشتراک‌گذاری</string>
     <string name="servers_test_all">تست همه</string>
+    <string name="settings_battery_free">اجازهٔ کار با صفحهٔ خاموش</string>
+    <string name="test_service_running">در حال تست سرورها</string>
+    <string name="test_service_progress">%1$d از %2$d تست شد</string>
 </resources>

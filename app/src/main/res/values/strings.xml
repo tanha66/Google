@@ -151,4 +151,7 @@
     <string name="report_core_section">sing-box log</string>
     <string name="report_share">Share</string>
     <string name="servers_test_all">Test all</string>
+    <string name="settings_battery_free">Allow running with the screen off</string>
+    <string name="test_service_running">Testing servers</string>
+    <string name="test_service_progress">Tested %1$d of %2$d</string>
 </resources>

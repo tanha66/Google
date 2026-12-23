@@ -154,4 +154,6 @@
     <string name="settings_battery_free">Allow running with the screen off</string>
     <string name="test_service_running">Testing servers</string>
     <string name="test_service_progress">Tested %1$d of %2$d</string>
+    <string name="settings_engine_test">Test the test engine (no proxy)</string>
+    <string name="servers_test_done_reasons">%1$d servers tested, %2$d working. Failures: %3$s</string>
 </resources>

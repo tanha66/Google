@@ -153,12 +153,25 @@ fun ServersScreen(onConnect: () -> Unit) {
             onFinished = {
                 onFinished()
                 val best = Store.bestProfile()
+                val failures = SpeedTester.reasons.value
+                val healthy = (targets.size - failures.values.sum()).coerceAtLeast(0)
+                val detail = failures.entries
+                    .sortedByDescending { it.value }
+                    .take(3)
+                    .joinToString("، ") { "${it.key}×${it.value}" }
+                    .ifEmpty { "-" }
+                val summary = context.getString(
+                    R.string.servers_test_done_reasons,
+                    targets.size,
+                    healthy,
+                    detail,
+                )
                 if (autoConnect && best != null && !best.dead) {
                     Store.setSelected(best)
-                    Store.showMessage(context.getString(R.string.servers_test_done, targets.size))
+                    Store.showMessage(summary)
                     Handler(Looper.getMainLooper()).post { onConnect() }
                 } else {
-                    Store.showMessage(context.getString(R.string.servers_test_done, targets.size))
+                    Store.showMessage(summary)
                 }
             },
         )

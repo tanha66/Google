@@ -73,6 +73,11 @@ object SpeedTester {
     val done = MutableStateFlow(0)
     val total = MutableStateFlow(0)
 
+    /** Why servers failed in the last sweep, so the reason is not guessed. */
+    val reasons = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    private val finished = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Volatile
     private var cancelled = false
 
@@ -156,6 +161,49 @@ object SpeedTester {
     }
 
     /**
+     * Runs one plain request through a `direct` outbound, so a sweep that finds
+     * nothing can be told apart from a test engine that cannot start at all.
+     */
+    suspend fun selfTest(): String = withContext(Dispatchers.IO) {
+        val port = freePort()
+        val outbound = org.json.JSONObject()
+            .put("type", "direct")
+            .put("tag", LinkParser.TAG_PROXY)
+        val config = ConfigBuilder.buildProxyOnly(
+            outbound, port, Store.dnsServer.value, fragment = false, mux = false,
+        )
+        val server = Libbox.newCommandServer(TestCommandHandler, platform)
+            ?: return@withContext "موتور تست بالا نیامد (core refused)"
+        try {
+            server.start()
+            server.startOrReloadService(config, OverrideOptions())
+            if (!awaitPort(port, 5000)) return@withContext "پورت محلی باز نشد"
+            val errors = ArrayList<String>()
+            for (url in latencyTargets) {
+                val target = Probe.Target.parse(url) ?: continue
+                val result = runCatching {
+                    Probe.fetch(port, target, connectTimeoutMs = CONNECT_TIMEOUT_MS)
+                }
+                result.fold(
+                    onSuccess = { value ->
+                        if (value.status in 200..399) {
+                            return@withContext "موتور سالم است (${value.latencyMs} میلی‌ثانیه، بدون پروکسی)"
+                        }
+                        errors.add("$url → ${value.status}")
+                    },
+                    onFailure = { errors.add("$url → ${it.message ?: it.javaClass.simpleName}") },
+                )
+            }
+            "موتور بالا آمد ولی هیچ هدفی جواب نداد: " + errors.take(2).joinToString(" | ")
+        } catch (t: Throwable) {
+            "خطای موتور: ${t.message ?: t.javaClass.simpleName}"
+        } finally {
+            runCatching { server.closeService() }
+            runCatching { server.close() }
+        }
+    }
+
+    /**
      * The core is a process wide singleton, so the VPN cannot start while a
      * measurement still owns it. Cancels the run and waits for it to unwind;
      * the running probe aborts at the next step, within one socket timeout.
@@ -184,16 +232,38 @@ object SpeedTester {
 
     private suspend fun runBatch(targets: List<Profile>, onResult: (Profile, Outcome) -> Unit) {
         cancelled = false
+        synchronized(finished) {
+            finished.set(0)
+            done.value = 0
+            reasons.value = emptyMap()
+        }
         total.value = targets.size
-        done.value = 0
+
+        /** Progress only moves forward, whatever order the workers finish in. */
+        fun step() {
+            val value = finished.incrementAndGet()
+            done.value = value
+        }
+
+        fun blame(outcome: Outcome) {
+            if (outcome.ok) return
+            val key = outcome.error ?: "no response"
+            synchronized(finished) {
+                val current = reasons.value.toMutableMap()
+                current[key] = (current[key] ?: 0) + 1
+                reasons.value = current
+            }
+        }
 
         // Drop everything that cannot even open a socket first: on the public
         // lists that is most of them, and it costs milliseconds per server.
         val (alive, unreachable) = QuickScan.partition(targets) { cancelled }
         for (profile in unreachable) {
             if (cancelled) return
-            onResult(profile, Outcome(-1, -1, false, "unreachable"))
-            done.value += 1
+            val outcome = Outcome(-1, -1, false, "unreachable")
+            onResult(profile, outcome)
+            blame(outcome)
+            step()
         }
         coroutineScope {
             alive.map { profile ->
@@ -217,7 +287,8 @@ object SpeedTester {
                     // A cancelled measurement says nothing about the server.
                     if (cancelled) return@async
                     onResult(profile, outcome)
-                    done.value += 1
+                    blame(outcome)
+                    step()
                 }
             }.awaitAll()
         }

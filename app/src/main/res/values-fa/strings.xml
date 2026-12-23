@@ -147,4 +147,6 @@
     <string name="settings_battery_free">اجازهٔ کار با صفحهٔ خاموش</string>
     <string name="test_service_running">در حال تست سرورها</string>
     <string name="test_service_progress">%1$d از %2$d تست شد</string>
+    <string name="settings_engine_test">تست موتور تست (بدون پروکسی)</string>
+    <string name="servers_test_done_reasons">%1$d سرور تست شد، %2$d سالم. دلایل خطا: %3$s</string>
 </resources>

@@ -302,6 +302,22 @@ fun SettingsScreen(onLanguageChanged: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
+            enabled = !checking,
+            onClick = {
+                checking = true
+                scope.launch {
+                    val verdict = SpeedTester.selfTest()
+                    TunnelState.log("engine self test: $verdict")
+                    checking = false
+                    Store.showMessage(verdict)
+                }
+            },
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Text(stringResource(R.string.settings_engine_test))
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
             onClick = {
                 val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                     .setData(Uri.parse("package:${context.packageName}"))

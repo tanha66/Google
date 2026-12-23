@@ -68,6 +68,12 @@ object LinkParser {
         if (uuid.isEmpty()) return null
         val params = parts.params
         val security = (params["security"] ?: "none").lowercase()
+        if (security == "reality" && !looksLikeRealityKey(params["pbk"] ?: params["public_key"] ?: "")) {
+            // Without its x25519 key the handshake cannot verify the server and
+            // sing-box refuses to load the config. Most public links are like
+            // this, so drop them instead of testing servers that cannot work.
+            return null
+        }
 
         val outbound = JSONObject().apply {
             put("type", "vless")
@@ -461,11 +467,18 @@ object LinkParser {
             val shortId = params["sid"] ?: params["short_id"] ?: ""
             val reality = JSONObject().put("enabled", true)
             if (publicKey.isNotEmpty()) reality.put("public_key", publicKey)
-            if (shortId.isNotEmpty()) reality.put("short_id", shortId)
+            if (isHexShortId(shortId)) reality.put("short_id", shortId)
             tls.put("reality", reality)
         }
         return tls
     }
+
+    /** True for a base64 x25519 public key, which is 43 or 44 characters. */
+    private fun looksLikeRealityKey(value: String): Boolean =
+        value.length >= 40 && value.all { it.isLetterOrDigit() || it in "_-+/=" }
+
+    private fun isHexShortId(value: String): Boolean =
+        value.isNotEmpty() && value.length <= 16 && value.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
 
     private fun transport(params: Map<String, String>, serverHost: String): JSONObject? {
         val type = (params["type"] ?: "tcp").lowercase()

@@ -54,6 +54,10 @@ object SubscriptionFetcher {
     fun normalize(input: String): List<String> {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.startsWith("@")) {
+            val name = trimmed.drop(1).trim().ifEmpty { return emptyList() }
+            return listOf("https://t.me/s/$name")
+        }
         val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             trimmed
         } else {
@@ -63,6 +67,11 @@ object SubscriptionFetcher {
         val host = withoutScheme.substringBefore('/').lowercase()
         val path = withoutScheme.substringAfter('/', "").substringBefore('?').trim('/')
         val parts = path.split('/').filter { it.isNotEmpty() }
+
+        if ((host == "t.me" || host == "telegram.me" || host == "www.t.me")) {
+            val name = if (parts.firstOrNull() == "s") parts.getOrNull(1) else parts.firstOrNull()
+            if (!name.isNullOrEmpty()) return listOf("https://t.me/s/$name")
+        }
 
         if (host == "github.com" && parts.size >= 2) {
             val owner = parts[0]
@@ -147,7 +156,8 @@ object SubscriptionFetcher {
                 emptyList()
             }
             if (files.isEmpty()) {
-                texts.add(body)
+                val channelLinks = if (target.contains("t.me/")) telegramLinks(body) else emptyList()
+                texts.add(if (channelLinks.isNotEmpty()) channelLinks.joinToString("\n") else body)
             } else {
                 for (file in files.take(maxFiles)) {
                     runCatching { texts.add(download(file)) }
@@ -299,6 +309,41 @@ object SubscriptionFetcher {
     }
 
     private const val EDGE_CHARS = " \t\r\n,;\"'[]{}()<>"
+
+    /**
+     * A Telegram channel page keeps the link inside the post markup and percent
+     * encoded, so `vless://` arrives as `vless%3A%2F%2F`.
+     */
+    private val encodedLink = Regex(
+        """(?i)(?:vless|vmess|trojan|ss|hysteria2|hy2|hysteria|hy|tuic|anytls)""" +
+            """(?:%3A|:)(?:%2F|/)(?:%2F|/)[^"'<>\\\s]+""",
+    )
+
+    fun telegramLinks(body: String): List<String> =
+        encodedLink.findAll(body)
+            .map { percentDecode(it.value).trim { ch -> ch in EDGE_CHARS } }
+            .filter { it.length > it.indexOf("://") + 3 && isSupportedScheme(it) }
+            .distinct()
+            .toList()
+
+    private fun percentDecode(value: String): String {
+        val out = StringBuilder(value.length)
+        var index = 0
+        while (index < value.length) {
+            val ch = value[index]
+            if (ch == '%' && index + 2 < value.length) {
+                val code = value.substring(index + 1, index + 3).toIntOrNull(16)
+                if (code != null) {
+                    out.append(code.toChar())
+                    index += 3
+                    continue
+                }
+            }
+            out.append(ch)
+            index += 1
+        }
+        return out.toString()
+    }
 
     fun isSupportedScheme(link: String): Boolean =
         schemes.any { link.startsWith(it, ignoreCase = true) }

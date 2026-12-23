@@ -12,11 +12,12 @@ import ir.rahgozar.vpn.data.Profile
  */
 enum class Transport(val rank: Int, val label: String) {
     REALITY(0, "Reality"),
-    QUIC(1, "QUIC"),
-    CDN(2, "CDN"),
-    TLS(3, "TLS"),
-    PLAIN(4, "Plain"),
-    WIREGUARD(5, "WG"),
+    SHADOWSOCKS(1, "SS"),
+    QUIC(2, "QUIC"),
+    CDN(3, "CDN"),
+    TLS(4, "TLS"),
+    PLAIN(5, "Plain"),
+    WIREGUARD(6, "WG"),
 }
 
 object Transports {
@@ -25,6 +26,9 @@ object Transports {
 
     fun ofLink(link: String, protocol: String = ""): Transport {
         val value = link.lowercase()
+        if (value.startsWith("ss://") || protocol.equals("Shadowsocks", ignoreCase = true)) {
+            return Transport.SHADOWSOCKS
+        }
         if (value.startsWith("warp://") || protocol.equals("WireGuard", ignoreCase = true)) {
             return Transport.WIREGUARD
         }
@@ -46,9 +50,17 @@ object Transports {
         return Transport.PLAIN
     }
 
-    /** The two families that still pass most Iranian carriers. */
+    /**
+     * The families worth trying on a filtered network.
+     *
+     * Shadowsocks belongs here because it was the only transport that answered
+     * when the public pools were measured: the Reality links posted on the
+     * channels arrived without their public key, so none of them could work.
+     */
     fun survivesIran(profile: Profile): Boolean {
         val transport = of(profile)
-        return transport == Transport.REALITY || transport == Transport.QUIC
+        return transport == Transport.REALITY ||
+            transport == Transport.SHADOWSOCKS ||
+            transport == Transport.QUIC
     }
 }

@@ -40,7 +40,7 @@ object Store {
     private const val MAX_PER_COUNTRY_AUTO = 3
 
     /** Bumped when the built-in source list changes; user sources are kept. */
-    private const val SOURCES_VERSION = 4
+    private const val SOURCES_VERSION = 5
 
     /** Keep in sync with [ir.rahgozar.vpn.config.ConfigBuilder.DEFAULT_DNS]. */
     private const val DEFAULT_DNS_SERVER = "https://1.1.1.1/dns-query"
@@ -396,6 +396,44 @@ object Store {
             url = "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
             enabled = true,
         ),
+        // Channels post several times an hour, which is the only fresh pool
+        // left when the GitHub lists have all been harvested.
+        Source(
+            id = "tg-v2ray-configs-pool",
+            name = "Telegram: v2ray_configs_pool",
+            url = "https://t.me/s/v2ray_configs_pool",
+            enabled = true,
+        ),
+        Source(
+            id = "tg-free-v2ray",
+            name = "Telegram: FreeV2rayConfig",
+            url = "https://t.me/s/FreeV2rayConfig",
+            enabled = true,
+        ),
+        Source(
+            id = "tg-v2rayngvpn",
+            name = "Telegram: v2rayngvpn",
+            url = "https://t.me/s/v2rayngvpn",
+            enabled = true,
+        ),
+        Source(
+            id = "tg-proxy-mtm",
+            name = "Telegram: proxy_mtm",
+            url = "https://t.me/s/proxy_mtm",
+            enabled = true,
+        ),
+        Source(
+            id = "tg-configv2rayng",
+            name = "Telegram: configv2rayng",
+            url = "https://t.me/s/configv2rayng",
+            enabled = true,
+        ),
+        Source(
+            id = "tg-configs-hub",
+            name = "Telegram: ConfigsHub",
+            url = "https://t.me/s/ConfigsHub",
+            enabled = true,
+        ),
     )
 
     /**
@@ -409,6 +447,8 @@ object Store {
             "barry-far", "mahdibland", "epodonios", "raydikal", "solispirit", "aliilapro",
             "raydikal-verified", "raydikal-google", "mahdi0024", "tgparse",
             "tgparse-hy2", "aliilapro", "ermaozi",
+            "tg-v2ray-configs-pool", "tg-free-v2ray", "tg-v2rayngvpn", "tg-proxy-mtm",
+            "tg-configv2rayng", "tg-configs-hub",
         )
         val previous = sources.value.associateBy { it.id }
         val custom = sources.value.filterNot { it.id in legacyIds }

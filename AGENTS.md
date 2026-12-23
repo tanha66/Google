@@ -63,3 +63,22 @@ the local DNS server for a UDP stub before validating (`core/Core.kt`).
   group (gstatic health check, 3 min interval, 50 ms tolerance) that a `selector`
   tagged `proxy` exposes, so `route.final` and the DNS detour keep working.
   Endpoints (WARP) cannot join a group and are only used when pinned.
+
+## What the public pools actually contain (measured December 2026)
+
+Measured against sing-box v1.14.10 with a real core per link, one link per
+fresh config, from an unfiltered network:
+
+* **Reality links from Telegram channels have no `pbk`.** 88/88 on `proxy_mtm`,
+  38/38 on `configv2rayng`, 15/15 on `FreeV2rayConfig`. sing-box answers
+  `FATAL: create service: initialize outbound[0]: invalid public_key`, so the
+  core never starts. `LinkParser` drops them instead of testing them.
+* **Shadowsocks links from the same channels do work**: 16 of 40 carried
+  traffic (7/10 on `v2rayngvpn`, 5/10 on `configv2rayng`). Shadowsocks therefore
+  has its own `Transport` rank and is allowed by `survivesIran`.
+* A working sandbox test only proves the server is alive. It says nothing about
+  the Iranian carrier, which blocks the same servers within hours.
+
+Channels are readable without a bot or login: `https://t.me/s/<channel>` serves
+recent posts as HTML with the links percent encoded. `SubscriptionFetcher`
+turns `@name` and `t.me/name` into that URL and decodes the links inside.

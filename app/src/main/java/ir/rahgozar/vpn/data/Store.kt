@@ -40,7 +40,7 @@ object Store {
     private const val MAX_PER_COUNTRY_AUTO = 3
 
     /** Bumped when the built-in source list changes; user sources are kept. */
-    private const val SOURCES_VERSION = 5
+    private const val SOURCES_VERSION = 6
 
     /** Keep in sync with [ir.rahgozar.vpn.config.ConfigBuilder.DEFAULT_DNS]. */
     private const val DEFAULT_DNS_SERVER = "https://1.1.1.1/dns-query"
@@ -343,61 +343,11 @@ object Store {
     }
 
     /**
-     * Ordered by what actually answered when measured through the core: the
-     * curated 0xRadikal tiers came in at 100% working, the raw aggregators at
-     * 25-38%. Volume still matters, so the big list stays last.
+     * Channels only. The GitHub lists are the first thing a carrier blocks, and
+     * their Reality entries arrive without a public key, so they contributed
+     * nothing but dead servers; channels post fresh links several times an hour.
      */
     private fun defaultSources(): List<Source> = listOf(
-        Source(
-            id = "raydikal-verified",
-            name = "Verified, health checked (0xRadikal)",
-            url = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt",
-            enabled = true,
-        ),
-        Source(
-            id = "raydikal-google",
-            name = "Reaches Google (0xRadikal)",
-            url = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/google/configs.txt",
-            enabled = true,
-        ),
-        Source(
-            id = "raydikal",
-            name = "TOP 100 tested (0xRadikal)",
-            url = "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt",
-            enabled = true,
-        ),
-        Source(
-            id = "barry-far",
-            name = "V2ray-Config (barry-far)",
-            url = "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
-            enabled = true,
-        ),
-        Source(
-            id = "tgparse",
-            name = "Mixed pool (TGParse)",
-            url = "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/mixed",
-            enabled = true,
-        ),
-        Source(
-            id = "tgparse-hy2",
-            name = "Hysteria2 only (TGParse)",
-            url = "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/hysteria2",
-            enabled = true,
-        ),
-        Source(
-            id = "aliilapro",
-            name = "Mixed pool (ALIILAPRO)",
-            url = "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
-            enabled = true,
-        ),
-        Source(
-            id = "ermaozi",
-            name = "Reality + Hysteria2 (ermaozi)",
-            url = "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
-            enabled = true,
-        ),
-        // Channels post several times an hour, which is the only fresh pool
-        // left when the GitHub lists have all been harvested.
         Source(
             id = "tg-v2ray-configs-pool",
             name = "Telegram: v2ray_configs_pool",
@@ -434,6 +384,18 @@ object Store {
             url = "https://t.me/s/ConfigsHub",
             enabled = true,
         ),
+        Source(
+            id = "tg-v2ray-free-conf",
+            name = "Telegram: v2ray_free_conf",
+            url = "https://t.me/s/v2ray_free_conf",
+            enabled = true,
+        ),
+        Source(
+            id = "tg-vpnfail",
+            name = "Telegram: vpnfail_v2ray",
+            url = "https://t.me/s/vpnfail_v2ray",
+            enabled = true,
+        ),
     )
 
     /**
@@ -448,7 +410,7 @@ object Store {
             "raydikal-verified", "raydikal-google", "mahdi0024", "tgparse",
             "tgparse-hy2", "aliilapro", "ermaozi",
             "tg-v2ray-configs-pool", "tg-free-v2ray", "tg-v2rayngvpn", "tg-proxy-mtm",
-            "tg-configv2rayng", "tg-configs-hub",
+            "tg-configv2rayng", "tg-configs-hub", "tg-v2ray-free-conf", "tg-vpnfail",
         )
         val previous = sources.value.associateBy { it.id }
         val custom = sources.value.filterNot { it.id in legacyIds }

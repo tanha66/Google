@@ -161,8 +161,18 @@ fun SourcesScreen() {
                     enabled = url.isNotBlank(),
                     onClick = {
                         val value = url.trim()
-                        if (LinkParser.isSupported(value) || value.contains("://")) {
-                            scope.launch {
+                        val isChannel = value.startsWith("@") ||
+                            value.contains("t.me/") ||
+                            value.contains("telegram.me/")
+                        val hasConfig = LinkParser.isSupported(value) ||
+                            value.lineSequence().any { LinkParser.isSupported(it.trim()) }
+                        when {
+                            isChannel -> {
+                                Store.addSource(name.trim(), value)
+                                Store.showMessage(context.getString(R.string.sources_channel_added))
+                            }
+
+                            hasConfig -> scope.launch {
                                 val added = SubscriptionRepository.importLinks(value)
                                 Store.showMessage(
                                     if (added > 0) {
@@ -172,8 +182,11 @@ fun SourcesScreen() {
                                     },
                                 )
                             }
-                        } else {
-                            Store.addSource(name, value)
+
+                            else -> {
+                                Store.addSource(name.trim(), value)
+                                Store.showMessage(context.getString(R.string.sources_added))
+                            }
                         }
                         name = ""
                         url = ""

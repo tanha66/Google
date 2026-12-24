@@ -48,17 +48,17 @@
     <string name="servers_use">انتخاب</string>
 
     <string name="sources_empty">هنوز منبعی اضافه نشده است.</string>
-    <string name="sources_add">افزودن منبع</string>
+    <string name="sources_add">افزودن کانال یا کانفیگ</string>
     <string name="sources_update">به‌روزرسانی همه</string>
     <string name="sources_updating">در حال دریافت…</string>
     <string name="sources_name">نام (اختیاری)</string>
-    <string name="sources_url">آدرس گیت‌هاب یا لینک سابسکریپشن</string>
+    <string name="sources_url">@کانال، لینک t.me، یا لینک کانفیگ</string>
     <string name="sources_save">ذخیره</string>
     <string name="sources_cancel">انصراف</string>
     <string name="sources_enabled">فعال</string>
     <string name="sources_result">%1$d لینک از %2$s</string>
     <string name="sources_error">خطا: %1$s</string>
-    <string name="sources_hint">می‌توانی لینک فایل خام، صفحهٔ یک مخزن (github.com/user/repo)، لینک سابسکریپشن، یا حتی یک لینک تک‌سرور (vless://، vmess://، trojan://، ss://، hysteria2://، tuic://) را بچسبانی. سابسکریپشن‌های Base64 خودکار باز می‌شوند.</string>
+    <string name="sources_hint">دو راه داری: نام کانال تلگرام را با @ بنویس (مثل @v2rayngvpn) یا لینک t.me را بچسبان؛ یا یک کانفیگ خودت را بچسبان (vless://، vmess://، trojan://، ss://، hysteria2://، tuic://، anytls://). هر چه در کادر بگذاری، همهٔ لینک‌های سالمش یک‌جا اضافه می‌شوند.</string>
     <string name="sources_remove">حذف</string>
     <string name="sources_added">سرور اضافه شد</string>
 
@@ -151,4 +151,5 @@
     <string name="servers_test_done_reasons">%1$d سرور تست شد، %2$d سالم. دلایل خطا: %3$s</string>
     <string name="sources_paste">چسباندن از کلیپ‌بورد</string>
     <string name="sources_imported">%1$d کانفیگ اضافه شد</string>
+    <string name="sources_channel_added">کانال اضافه شد</string>
 </resources>

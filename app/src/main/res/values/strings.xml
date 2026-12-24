@@ -52,11 +52,11 @@
 
     <!-- Sources -->
     <string name="sources_empty">No sources yet.</string>
-    <string name="sources_add">Add source</string>
+    <string name="sources_add">Add channel or config</string>
     <string name="sources_update">Update all</string>
     <string name="sources_updating">Downloading…</string>
     <string name="sources_name">Name (optional)</string>
-    <string name="sources_url">GitHub URL or subscription link</string>
+    <string name="sources_url">@channel, t.me link, or config link</string>
     <string name="sources_save">Save</string>
     <string name="sources_cancel">Cancel</string>
     <string name="sources_enabled">Enabled</string>
@@ -158,4 +158,5 @@
     <string name="servers_test_done_reasons">%1$d servers tested, %2$d working. Failures: %3$s</string>
     <string name="sources_paste">Paste from clipboard</string>
     <string name="sources_imported">%1$d configs added</string>
+    <string name="sources_channel_added">Channel added</string>
 </resources>

@@ -11,8 +11,8 @@ android {
         applicationId = "ir.rahgozar.vpn"
         minSdk = 24
         targetSdk = 34
-        versionCode = 33
-        versionName = "1.8.0"
+        versionCode = 34
+        versionName = "1.9.0"
     }
 
     buildTypes {

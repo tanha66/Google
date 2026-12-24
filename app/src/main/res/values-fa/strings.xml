@@ -158,4 +158,7 @@
     <string name="servers_failures">دلیل خطاهای آخرین تست</string>
     <string name="servers_speed_test">تست سرعت</string>
     <string name="diag_core_log">لاگ هسته</string>
+    <string name="sources_shipped">سرورهای همراه</string>
+    <string name="sources_shipped_added">%1$d سرور همراه برنامه اضافه شد.</string>
+    <string name="sources_shipped_none">سرورهای همراه از قبل در لیست هستند.</string>
 </resources>

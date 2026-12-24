@@ -95,11 +95,28 @@ fun SourcesScreen() {
         }
 
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.sources_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.sources_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    val added = Store.restoreBootstrap()
+                    Store.showMessage(
+                        if (added > 0) {
+                            context.getString(R.string.sources_shipped_added, added)
+                        } else {
+                            context.getString(R.string.sources_shipped_none)
+                        },
+                    )
+                },
+            ) {
+                Text(stringResource(R.string.sources_shipped), style = MaterialTheme.typography.labelSmall)
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         if (sources.isEmpty()) {
@@ -213,6 +230,18 @@ fun SourcesScreen() {
     }
 }
 
+/** A reset mid-answer means the network cut the channel, not that it is empty. */
+private fun friendlyError(raw: String): String = if (
+    raw.contains("end of stream", true) ||
+    raw.contains("reset", true) ||
+    raw.contains("closed", true) ||
+    raw.contains("timeout", true)
+) {
+    "شبکه این آدرس را می‌بندد — اول با یکی از سرورهای همراه برنامه وصل شو، سپس به‌روزرسانی کن"
+} else {
+    raw
+}
+
 @Composable
 private fun SourceRow(source: Source, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
@@ -243,7 +272,10 @@ private fun SourceRow(source: Source, onToggle: (Boolean) -> Unit, onDelete: () 
                 )
                 Spacer(Modifier.height(4.dp))
                 val status = when {
-                    source.lastError != null -> context.getString(R.string.sources_error, source.lastError)
+                    source.lastError != null -> context.getString(
+                        R.string.sources_error,
+                        friendlyError(source.lastError),
+                    )
                     source.lastCount > 0 ->
                         context.getString(R.string.sources_result, source.lastCount, source.name)
 

@@ -28,6 +28,7 @@ object Store {
     private const val KEY_MUX = "mux"
     private const val KEY_DNS_SERVER = "dns_server"
     private const val KEY_SELECTED = "selected"
+    private const val KEY_BOOTSTRAP = "bootstrap_seeded"
     private const val KEY_PROFILES = "profiles"
     private const val KEY_SOURCES = "sources"
     private const val KEY_SOURCES_INITIALIZED = "sources_initialized"
@@ -47,6 +48,7 @@ object Store {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var dir: File
+    private lateinit var appContext: Context
 
     private val disk = Executors.newSingleThreadExecutor()
     private val pendingProfiles = AtomicReference<List<Profile>?>(null)
@@ -91,6 +93,8 @@ object Store {
         torMode.value = prefs.getBoolean(TOR_KEY, false)
 
         profiles.value = readProfiles()
+        appContext = app
+        seedBootstrap()
         val storedSources = readSources(prefs.getString(KEY_SOURCES, null))
         if (!prefs.getBoolean(KEY_SOURCES_INITIALIZED, false)) {
             // First launch: seed a few public GitHub lists the user can remove.
@@ -109,6 +113,37 @@ object Store {
     }
 
     // ---- profiles --------------------------------------------------------
+
+    /**
+     * A list that never had a server cannot fetch one, so the shipped links are
+     * offered once per install and never come back after the user clears them.
+     */
+    private fun seedBootstrap() {
+        // Nothing tested and alive means the app cannot reach a channel yet.
+        if (profiles.value.any { it.testedAt > 0 && !it.dead }) return
+        if (prefs.getBoolean(KEY_BOOTSTRAP, false)) return
+        val seeded = Bootstrap.profiles(appContext)
+        prefs.edit().putBoolean(KEY_BOOTSTRAP, true).apply()
+        if (seeded.isEmpty()) return
+        profiles.value = seeded
+        selectedId.value = seeded.first().id
+        prefs.edit().putString(KEY_SELECTED, seeded.first().id).apply()
+        persistProfiles()
+    }
+
+    /** Adds the shipped links back, for a user whose list went empty. */
+    fun restoreBootstrap(): Int {
+        val existing = profiles.value.map { it.link }.toSet()
+        val added = Bootstrap.profiles(appContext).filterNot { it.link in existing }
+        if (added.isEmpty()) return 0
+        profiles.value = profiles.value + added
+        if (selectedId.value == null) {
+            selectedId.value = added.first().id
+            prefs.edit().putString(KEY_SELECTED, added.first().id).apply()
+        }
+        persistProfiles()
+        return added.size
+    }
 
     fun selectedProfile(): Profile? {
         val id = selectedId.value ?: return null

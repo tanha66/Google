@@ -165,4 +165,7 @@
     <string name="servers_failures">Why the last sweep failed</string>
     <string name="servers_speed_test">Speed test</string>
     <string name="diag_core_log">Core log</string>
+    <string name="sources_shipped">Shipped servers</string>
+    <string name="sources_shipped_added">%1$d shipped servers added.</string>
+    <string name="sources_shipped_none">All shipped servers are already in the list.</string>
 </resources>

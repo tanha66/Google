@@ -154,4 +154,5 @@
     <string name="sources_channel_added">کانال اضافه شد</string>
     <string name="servers_refreshed">%1$d لینک خوانده شد، %2$d سرور در لیست</string>
     <string name="sources_result_none">لینک تازه‌ای نداشت (تکراری یا ناقص)</string>
+    <string name="sources_exists">از قبل در لیست هست</string>
 </resources>

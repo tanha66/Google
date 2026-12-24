@@ -290,15 +290,35 @@ object Store {
         persistSources()
     }
 
-    fun addSource(name: String, url: String) {
+    /**
+     * Adds a channel or subscription. Returns false when the same source is
+     * already followed, whatever form it was typed in.
+     */
+    fun addSource(name: String, url: String): Boolean {
+        val trimmed = url.trim()
+        val normalized = if (trimmed.startsWith("@")) {
+            "https://t.me/s/" + trimmed.removePrefix("@").trim().trimStart('@')
+        } else {
+            trimmed
+        }
+        val key = sourceKey(normalized)
+        if (sources.value.any { sourceKey(it.url) == key }) return false
         val source = Source(
             id = UUID.randomUUID().toString(),
-            name = name.ifBlank { url },
-            url = url.trim(),
+            name = name.ifBlank { normalized },
+            url = normalized,
         )
         sources.value = sources.value + source
         persistSources()
+        return true
     }
+
+    /** `@name`, `t.me/name`, `t.me/s/name` and `telegram.me/name` are one key. */
+    private fun sourceKey(url: String): String = url.trim()
+        .lowercase()
+        .trimEnd('/')
+        .replace("telegram.me/", "t.me/")
+        .replace("t.me/s/", "t.me/")
 
     fun removeSource(source: Source) {
         sources.value = sources.value.filterNot { it.id == source.id }

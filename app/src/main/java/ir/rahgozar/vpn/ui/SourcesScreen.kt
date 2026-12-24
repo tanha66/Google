@@ -168,8 +168,12 @@ fun SourcesScreen() {
                             value.lineSequence().any { LinkParser.isSupported(it.trim()) }
                         when {
                             isChannel -> {
-                                Store.addSource(name.trim(), value)
-                                Store.showMessage(context.getString(R.string.sources_channel_added))
+                                val added = Store.addSource(name.trim(), value)
+                                Store.showMessage(
+                                    context.getString(
+                                        if (added) R.string.sources_channel_added else R.string.sources_exists,
+                                    ),
+                                )
                             }
 
                             hasConfig -> scope.launch {
@@ -184,8 +188,12 @@ fun SourcesScreen() {
                             }
 
                             else -> {
-                                Store.addSource(name.trim(), value)
-                                Store.showMessage(context.getString(R.string.sources_added))
+                                val added = Store.addSource(name.trim(), value)
+                                Store.showMessage(
+                                    context.getString(
+                                        if (added) R.string.sources_added else R.string.sources_exists,
+                                    ),
+                                )
                             }
                         }
                         name = ""

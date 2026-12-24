@@ -78,8 +78,11 @@ fun AddConfigDialog(onDismiss: () -> Unit) {
                     scope.launch {
                         val message = when {
                             channel -> {
-                                Store.addSource("", value)
-                                context.getString(R.string.sources_channel_added)
+                                if (Store.addSource("", value)) {
+                                    context.getString(R.string.sources_channel_added)
+                                } else {
+                                    context.getString(R.string.sources_exists)
+                                }
                             }
 
                             else -> {

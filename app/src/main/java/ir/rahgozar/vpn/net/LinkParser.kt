@@ -37,7 +37,7 @@ object LinkParser {
         }
     }
 
-    fun isSupported(link: String): Boolean = parse(link, "", 0) != null
+    fun isSupported(link: String): Boolean = parse(link.trim(), "", 0) != null
 
     // ----------------------------------------------------------------- warp
 

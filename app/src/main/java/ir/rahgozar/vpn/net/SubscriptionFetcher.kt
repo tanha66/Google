@@ -275,9 +275,18 @@ object SubscriptionFetcher {
 
     // -------------------------------------------------------------- parsing
 
+    /**
+     * Chat apps and Persian keyboards sprinkle direction marks and zero width
+     * joiners into pasted links, which hides the `vless://` from any prefix
+     * test. Everything invisible is turned into a space first.
+     */
+    fun clean(body: String): String = invisible.replace(body, " ")
+
+    private val invisible = Regex("[\u00A0\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]")
+
     /** Extracts share links from a plain or base64 encoded subscription body. */
     fun extractLinks(body: String): List<String> {
-        val text = body.trim()
+        val text = clean(body).trim()
         if (text.isEmpty()) return emptyList()
         val links = LinkedHashSet<String>()
         collect(text, links)

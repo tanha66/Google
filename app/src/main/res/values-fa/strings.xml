@@ -152,4 +152,6 @@
     <string name="sources_paste">چسباندن از کلیپ‌بورد</string>
     <string name="sources_imported">%1$d کانفیگ اضافه شد</string>
     <string name="sources_channel_added">کانال اضافه شد</string>
+    <string name="servers_refreshed">%1$d لینک خوانده شد، %2$d سرور در لیست</string>
+    <string name="sources_result_none">لینک تازه‌ای نداشت (تکراری یا ناقص)</string>
 </resources>

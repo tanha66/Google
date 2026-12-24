@@ -15,12 +15,12 @@ import kotlinx.coroutines.withContext
  */
 object SubscriptionRepository {
 
-    private const val MAX_PROFILES = 4_000
+    private const val MAX_PROFILES = 6_000
 
     /** Source name used for links the user pasted instead of a subscription. */
     private const val MANUAL_SOURCE = "manual"
 
-    private const val MAX_PER_COUNTRY = 60
+    private const val MAX_PER_COUNTRY = 200
 
     suspend fun updateAll(): Int = withContext(Dispatchers.IO) {
         if (Store.refreshing.value) return@withContext 0
@@ -34,9 +34,10 @@ object SubscriptionRepository {
                 if (!source.enabled) continue
                 try {
                     val texts = SubscriptionFetcher.fetchTexts(source.url)
-                    var count = 0
+                    var found = 0
                     for (text in texts) {
                         for (link in SubscriptionFetcher.extractLinks(text)) {
+                            found++
                             if (collected.containsKey(link)) continue
                             val parsed = LinkParser.parse(link, source.name, collected.size) ?: continue
                             val profile = parsed.profile
@@ -53,11 +54,9 @@ object SubscriptionRepository {
                             } else {
                                 profile
                             }
-                            count++
                         }
                     }
-                    imported += count
-                    Store.updateSource(source.copy(lastCount = count, lastError = null))
+                    Store.updateSource(source.copy(lastCount = found, lastError = null))
                 } catch (t: Throwable) {
                     Store.updateSource(
                         source.copy(
@@ -78,6 +77,7 @@ object SubscriptionRepository {
                     }
                 }
                 Store.setProfiles(cap(merged))
+                imported = collected.size
             }
             imported
         } finally {
@@ -94,7 +94,7 @@ object SubscriptionRepository {
         val known = current.map { it.link }.toHashSet()
         val added = ArrayList<Profile>()
         var index = current.size
-        for (line in text.lineSequence()) {
+        for (line in SubscriptionFetcher.clean(text).lineSequence()) {
             for (link in SubscriptionFetcher.extractLinks(line)) {
                 if (!LinkParser.isSupported(link)) continue
                 if (!known.add(link)) continue
@@ -106,6 +106,7 @@ object SubscriptionRepository {
         }
         if (added.isEmpty()) return@withContext 0
         Store.setProfiles(cap(current + added))
+        if (added.size == 1) Store.setSelected(added.first())
         added.size
     }
 
@@ -122,7 +123,10 @@ object SubscriptionRepository {
      * to work come first, and no country takes more than [MAX_PER_COUNTRY] slots.
      */
     private fun cap(list: List<Profile>): List<Profile> {
-        val ordered = Store.rankedProfiles(list)
+        // A config the user pasted himself outranks any measured server: the
+        // country cap must never push it out of the list.
+        val manual = list.filter { it.source == MANUAL_SOURCE }
+        val ordered = manual + Store.rankedProfiles(list.filter { it.source != MANUAL_SOURCE })
         val perCountry = HashMap<String, Int>()
         val kept = ArrayList<Profile>(minOf(ordered.size, MAX_PROFILES))
         for (profile in ordered) {

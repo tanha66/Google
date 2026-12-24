@@ -236,7 +236,10 @@ private fun SourceRow(source: Source, onToggle: (Boolean) -> Unit, onDelete: () 
                 Spacer(Modifier.height(4.dp))
                 val status = when {
                     source.lastError != null -> context.getString(R.string.sources_error, source.lastError)
-                    source.lastCount >= 0 -> context.getString(R.string.sources_result, source.lastCount, source.name)
+                    source.lastCount > 0 ->
+                        context.getString(R.string.sources_result, source.lastCount, source.name)
+
+                    source.lastCount == 0 -> context.getString(R.string.sources_result_none)
                     else -> ""
                 }
                 if (status.isNotEmpty()) {

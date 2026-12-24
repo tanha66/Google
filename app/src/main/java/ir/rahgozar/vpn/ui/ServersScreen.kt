@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -90,6 +91,7 @@ fun ServersScreen(onConnect: () -> Unit) {
     }
 
     var filter by remember { mutableStateOf("") }
+    var showAdd by remember { mutableStateOf(false) }
     var healthyOnly by remember { mutableStateOf(false) }
     var port443Only by remember { mutableStateOf(false) }
     var survivableOnly by remember { mutableStateOf(false) }
@@ -234,6 +236,13 @@ fun ServersScreen(onConnect: () -> Unit) {
             .padding(horizontal = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { showAdd = true }) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = stringResource(R.string.sources_add),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             OutlinedTextField(
                 value = filter,
                 onValueChange = { filter = it },
@@ -247,9 +256,15 @@ fun ServersScreen(onConnect: () -> Unit) {
                 enabled = !refreshing,
                 onClick = {
                     scope.launch {
-                        val count = SubscriptionRepository.updateAll()
-                        Store.showMessage(context.getString(R.string.servers_count, count))
-                        if (autoTest && count > 0) {
+                        val links = SubscriptionRepository.updateAll()
+                        Store.showMessage(
+                            context.getString(
+                                R.string.servers_refreshed,
+                                links,
+                                Store.profiles.value.size,
+                            ),
+                        )
+                        if (autoTest && links > 0) {
                             runTests(Store.testCandidates(AUTO_TEST_BATCH))
                         }
                     }
@@ -262,6 +277,8 @@ fun ServersScreen(onConnect: () -> Unit) {
                 }
             }
         }
+
+        if (showAdd) AddConfigDialog(onDismiss = { showAdd = false })
 
         Spacer(Modifier.height(10.dp))
 

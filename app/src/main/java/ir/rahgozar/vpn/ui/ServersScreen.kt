@@ -74,6 +74,7 @@ fun ServersScreen(onConnect: () -> Unit) {
     val selectedId by Store.selectedId.collectAsState()
     val refreshing by Store.refreshing.collectAsState()
     val testing by SpeedTester.testing.collectAsState()
+    val failureReasons by SpeedTester.lastError.collectAsState()
     val tested by SpeedTester.done.collectAsState()
     val testTotal by SpeedTester.total.collectAsState()
     val status by TunnelState.status.collectAsState()
@@ -404,6 +405,7 @@ fun ServersScreen(onConnect: () -> Unit) {
                     ServerRow(
                         profile = profile,
                         selected = profile.id == selectedId,
+                        reason = failureReasons[profile.id],
                         onSelect = {
                             Store.setSelected(profile)
                             if (status == TunnelState.Status.CONNECTED) {
@@ -517,7 +519,12 @@ private fun CountryCard(
 }
 
 @Composable
-private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit) {
+private fun ServerRow(
+    profile: Profile,
+    selected: Boolean,
+    reason: String?,
+    onSelect: () -> Unit,
+) {
     val accent = when {
         profile.dead -> MaterialTheme.colorScheme.error
         profile.tested && profile.latencyMs > 0 -> MaterialTheme.colorScheme.primary
@@ -565,7 +572,7 @@ private fun ServerRow(profile: Profile, selected: Boolean, onSelect: () -> Unit)
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = resultLine(profile),
+                    text = resultLine(profile, reason),
                     style = MaterialTheme.typography.labelMedium,
                     color = accent,
                 )
@@ -605,8 +612,11 @@ private fun ProgressBar(fraction: Float) {
 }
 
 @Composable
-private fun resultLine(profile: Profile): String {
-    if (profile.dead) return stringResource(R.string.servers_dead)
+private fun resultLine(profile: Profile, reason: String? = null): String {
+    if (profile.dead) {
+        val dead = stringResource(R.string.servers_dead)
+        return if (reason.isNullOrBlank()) dead else "$dead · ${reason.take(40)}"
+    }
     if (!profile.tested || profile.latencyMs <= 0) return stringResource(R.string.servers_untested)
     val latency = stringResource(R.string.servers_latency, profile.latencyMs)
     return if (profile.speedKbps > 0) {

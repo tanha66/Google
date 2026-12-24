@@ -40,8 +40,13 @@ object SpeedTester {
     private const val SPEED_BYTES = 1_200_000
     private const val SPEED_BUDGET_MS = 3000L
 
-    /** Deep tests that may run at the same time; each one owns a core. */
-    private const val TEST_WORKERS = 3
+    /**
+     * One at a time. The core keeps a single cache file and a single DNS cache
+     * per process, so a second service starting while the first is loading
+     * fails with "initialize cache-file: timeout"; a slower sweep is the price
+     * of a sweep that does not poison itself.
+     */
+    private const val TEST_WORKERS = 1
 
     /**
      * Ordered by how reachable they are from the networks this app is meant
@@ -75,6 +80,9 @@ object SpeedTester {
 
     /** Why servers failed in the last sweep, so the reason is not guessed. */
     val reasons = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** Per server reason, so the row can say why instead of just "failed". */
+    val lastError = MutableStateFlow<Map<String, String>>(emptyMap())
 
     private val finished = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -236,6 +244,7 @@ object SpeedTester {
             finished.set(0)
             done.value = 0
             reasons.value = emptyMap()
+            lastError.value = emptyMap()
         }
         total.value = targets.size
 
@@ -245,13 +254,17 @@ object SpeedTester {
             done.value = value
         }
 
-        fun blame(outcome: Outcome) {
-            if (outcome.ok) return
+        fun blame(profile: Profile, outcome: Outcome) {
+            if (outcome.ok) {
+                lastError.value = lastError.value - profile.id
+                return
+            }
             val key = outcome.error ?: "no response"
             synchronized(finished) {
                 val current = reasons.value.toMutableMap()
                 current[key] = (current[key] ?: 0) + 1
                 reasons.value = current
+                lastError.value = lastError.value + (profile.id to key)
             }
         }
 
@@ -262,7 +275,7 @@ object SpeedTester {
             if (cancelled) return
             val outcome = Outcome(-1, -1, false, "unreachable")
             onResult(profile, outcome)
-            blame(outcome)
+            blame(profile, outcome)
             step()
         }
         coroutineScope {
@@ -287,7 +300,7 @@ object SpeedTester {
                     // A cancelled measurement says nothing about the server.
                     if (cancelled) return@async
                     onResult(profile, outcome)
-                    blame(outcome)
+                    blame(profile, outcome)
                     step()
                 }
             }.awaitAll()
@@ -308,8 +321,15 @@ object SpeedTester {
                 ?: return Outcome(-1, -1, false, "unsupported link")
 
             val port = freePort()
+            // The core writes its own reason here; without it a failing server
+            // is indistinguishable from a config the core refuses to load.
+            val logFile = java.io.File(
+                appContext?.cacheDir ?: java.io.File(System.getProperty("java.io.tmpdir") ?: "/tmp"),
+                "probe-$port.log",
+            )
+            runCatching { logFile.delete() }
             val config = ConfigBuilder.buildProxyOnly(
-                outbound, port, Store.dnsServer.value, fragment, mux,
+                outbound, port, Store.dnsServer.value, fragment, mux, logFile.absolutePath,
             )
             val server = Libbox.newCommandServer(TestCommandHandler, platform)
                 ?: return Outcome(-1, -1, false, "core refused to start")
@@ -317,8 +337,8 @@ object SpeedTester {
             try {
                 server.start()
                 server.startOrReloadService(config, OverrideOptions())
-                if (!awaitPort(port, 4000)) {
-                    return Outcome(-1, -1, false, "proxy did not start")
+                if (!awaitPort(port, 6000)) {
+                    return Outcome(-1, -1, false, coreReason(logFile, "proxy did not start"))
                 }
 
                 var latency = -1
@@ -363,11 +383,22 @@ object SpeedTester {
             } finally {
                 runCatching { server.closeService() }
                 runCatching { server.close() }
+                runCatching { logFile.delete() }
             }
         } finally {
             gate.release()
         }
     }
+
+    /** The last thing the core logged, which is why it refused the config. */
+    private fun coreReason(file: java.io.File, fallback: String): String =
+        runCatching {
+            file.readLines()
+                .lastOrNull { it.isNotBlank() }
+                ?.substringAfterLast("ERROR ")
+                ?.trim()
+                ?.take(110)
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: fallback
 
     private fun freePort(): Int = try {
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }

@@ -70,6 +70,7 @@ object ConfigBuilder {
         dnsServer: String = DEFAULT_DNS,
         fragment: Boolean = true,
         mux: Boolean = false,
+        logPath: String? = null,
     ): String {
         val config = JSONObject()
         config.put(
@@ -77,10 +78,11 @@ object ConfigBuilder {
             JSONObject().apply {
                 put("level", "error")
                 put("timestamp", false)
+                logPath?.let { put("output", it) }
             },
         )
-        // A sweep runs several cores at once: a shared cache file would make
-        // every one of them wait for the lock and give up with a timeout.
+        // The core keeps one cache file per process, so a second service that
+        // starts while the first is still loading gives up with a timeout.
         config.put("experimental", noCacheFile())
         config.put("dns", dnsOptions(dnsServer, remoteFinal = true))
         config.put(

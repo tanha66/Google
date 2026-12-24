@@ -85,6 +85,30 @@ object SubscriptionRepository {
         }
     }
 
+    /**
+     * Imports every share link found in the given text: a single config, a
+     * whole channel post, or a list pasted from a subscription page.
+     */
+    suspend fun importLinks(text: String): Int = withContext(Dispatchers.IO) {
+        val current = Store.profiles.value
+        val known = current.map { it.link }.toHashSet()
+        val added = ArrayList<Profile>()
+        var index = current.size
+        for (line in text.lineSequence()) {
+            for (link in SubscriptionFetcher.extractLinks(line)) {
+                if (!LinkParser.isSupported(link)) continue
+                if (!known.add(link)) continue
+                val parsed = runCatching { LinkParser.parse(link, MANUAL_SOURCE, index) }.getOrNull()
+                    ?: continue
+                added.add(parsed.profile)
+                index += 1
+            }
+        }
+        if (added.isEmpty()) return@withContext 0
+        Store.setProfiles(cap(current + added))
+        added.size
+    }
+
     suspend fun importLink(link: String): Boolean = withContext(Dispatchers.IO) {
         val parsed = LinkParser.parse(link, MANUAL_SOURCE, Store.profiles.value.size) ?: return@withContext false
         val current = Store.profiles.value

@@ -79,6 +79,9 @@ object ConfigBuilder {
                 put("timestamp", false)
             },
         )
+        // A sweep runs several cores at once: a shared cache file would make
+        // every one of them wait for the lock and give up with a timeout.
+        config.put("experimental", noCacheFile())
         config.put("dns", dnsOptions(dnsServer, remoteFinal = true))
         config.put(
             "inbounds",
@@ -176,6 +179,10 @@ object ConfigBuilder {
             put("timestamp", true)
             options.logPath?.let { put("output", it) }
         })
+        // The cache file is shared by every core in the process. Two of them
+        // opening it at once waits on the lock and fails the start with
+        // "initialize cache-file: timeout"; nothing here needs it.
+        config.put("experimental", noCacheFile())
         config.put(
             "dns",
             JSONObject().apply {
@@ -380,6 +387,15 @@ object ConfigBuilder {
      * records gets the handshake through, and it changes nothing on a network
      * that is not interfering.
      */
+    private fun noCacheFile(): JSONObject = JSONObject().put(
+        "cache_file",
+        JSONObject().apply {
+            put("enabled", false)
+            put("store_rdrc", false)
+            put("store_fakeip", false)
+        },
+    )
+
     private fun harden(outbound: JSONObject, fragment: Boolean, mux: Boolean = false): JSONObject {
         if (fragment) {
             val tls = outbound.optJSONObject("tls")

@@ -438,8 +438,13 @@ private fun CountryCard(
     val detail = when {
         group.bestWorking != null -> {
             val working = group.bestWorking
-            val latency = stringResource(R.string.servers_latency, working.latencyMs)
-            if (working.speedKbps > 0) "$latency · ${speedText(working.speedKbps)}" else latency
+            if (working.latencyMs <= 0) {
+                // Connected once, never measured: -1 is not a latency.
+                stringResource(R.string.servers_untested)
+            } else {
+                val latency = stringResource(R.string.servers_latency, working.latencyMs)
+                if (working.speedKbps > 0) "$latency · ${speedText(working.speedKbps)}" else latency
+            }
         }
 
         group.profiles.any { it.tested } -> stringResource(R.string.servers_dead)

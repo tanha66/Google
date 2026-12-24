@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +59,7 @@ fun SourcesScreen() {
     var showDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
 
     Column(
         modifier = Modifier
@@ -141,8 +143,17 @@ fun SourcesScreen() {
                         value = url,
                         onValueChange = { url = it },
                         label = { Text(stringResource(R.string.sources_url)) },
-                        singleLine = true,
+                        minLines = 3,
+                        maxLines = 6,
                     )
+                    TextButton(
+                        onClick = {
+                            val clip = clipboard.getText()?.toString()?.trim().orEmpty()
+                            if (clip.isNotEmpty()) url = clip
+                        },
+                    ) {
+                        Text(stringResource(R.string.sources_paste))
+                    }
                 }
             },
             confirmButton = {
@@ -150,14 +161,14 @@ fun SourcesScreen() {
                     enabled = url.isNotBlank(),
                     onClick = {
                         val value = url.trim()
-                        if (LinkParser.isSupported(value)) {
+                        if (LinkParser.isSupported(value) || value.contains("://")) {
                             scope.launch {
-                                val added = SubscriptionRepository.importLink(value)
+                                val added = SubscriptionRepository.importLinks(value)
                                 Store.showMessage(
-                                    if (added) {
-                                        context.getString(R.string.sources_added)
+                                    if (added > 0) {
+                                        context.getString(R.string.sources_imported, added)
                                     } else {
-                                        context.getString(R.string.error_unsupported_link, value)
+                                        context.getString(R.string.error_unsupported_link, value.take(40))
                                     },
                                 )
                             }

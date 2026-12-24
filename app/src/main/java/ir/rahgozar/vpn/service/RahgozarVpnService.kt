@@ -311,7 +311,16 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
                         reloadSelected()
                         return@launch
                     }
-                    TunnelState.log("proxy answers but the tun carries nothing: keeping ${profile.name}")
+                    // The core accepts the handshake and then sends no payload:
+                    // the server is a shell, not a working exit. Keeping it up
+                    // would show a connected lock with no internet behind it.
+                    TunnelState.log("proxy accepts but sends nothing: ${profile.name} is dead")
+                    Store.markDead(profile, true)
+                    if (!Store.autoSelect.value) {
+                        TunnelState.log("automatic switching is off, keeping this server")
+                        return@launch
+                    }
+                    switchToNext(profile, getString(R.string.reason_no_traffic))
                     return@launch
                 }
 

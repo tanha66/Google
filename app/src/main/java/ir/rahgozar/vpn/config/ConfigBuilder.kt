@@ -84,7 +84,14 @@ object ConfigBuilder {
         // The core keeps one cache file per process, so a second service that
         // starts while the first is still loading gives up with a timeout.
         config.put("experimental", noCacheFile())
-        config.put("dns", dnsOptions(dnsServer, remoteFinal = true))
+        config.put(
+            "dns",
+            dnsOptions(
+                dnsServer,
+                remoteFinal = true,
+                throughProxy = outbound.optString("type") != "direct",
+            ),
+        )
         config.put(
             "inbounds",
             JSONArray().put(
@@ -425,6 +432,7 @@ object ConfigBuilder {
         remoteFinal: Boolean,
         ipv4Only: Boolean = false,
         iranDirect: Boolean = false,
+        throughProxy: Boolean = true,
     ): JSONObject {
         val servers = JSONArray()
         // The device resolver, pinned to the physical network. It resolves the
@@ -436,7 +444,12 @@ object ConfigBuilder {
                 put("tag", DNS_DIRECT)
             },
         )
-        servers.put(serverJson(parseDnsTarget(dnsServer), DNS_PROXY, LinkParser.TAG_PROXY))
+        // The core rejects a DNS detour that points at a bare direct outbound
+        // ("detour to an empty direct outbound makes no sense"), which is
+        // exactly the self test: there is no proxy to route the query through.
+        if (throughProxy) {
+            servers.put(serverJson(parseDnsTarget(dnsServer), DNS_PROXY, LinkParser.TAG_PROXY))
+        }
         return JSONObject().apply {
             put("servers", servers)
             if (iranDirect) {
@@ -452,7 +465,7 @@ object ConfigBuilder {
                     ),
                 )
             }
-            put("final", if (remoteFinal) DNS_PROXY else DNS_DIRECT)
+            put("final", if (remoteFinal && throughProxy) DNS_PROXY else DNS_DIRECT)
             // Without an IPv6 address on the tun an AAAA answer can only hang.
             put("strategy", if (ipv4Only) "ipv4_only" else "prefer_ipv4")
         }

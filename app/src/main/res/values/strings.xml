@@ -162,4 +162,6 @@
     <string name="servers_refreshed">%1$d links read, %2$d servers in the list</string>
     <string name="sources_result_none">No new link (repeated or invalid)</string>
     <string name="sources_exists">Already in the list</string>
+    <string name="servers_failures">Why the last sweep failed</string>
+    <string name="servers_speed_test">Speed test</string>
 </resources>

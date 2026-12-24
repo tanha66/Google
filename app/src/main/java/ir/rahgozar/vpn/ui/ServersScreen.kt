@@ -2,7 +2,9 @@ package ir.rahgozar.vpn.ui
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,12 +23,20 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +57,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -237,23 +251,53 @@ fun ServersScreen(onConnect: () -> Unit) {
             .padding(horizontal = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { showAdd = true }) {
+            CircleIconButton(onClick = { showAdd = true }) {
                 Icon(
-                    imageVector = Icons.Default.Add,
+                    Icons.Filled.Add,
                     contentDescription = stringResource(R.string.sources_add),
+                    tint = Neon,
+                    modifier = Modifier.size(24.dp),
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            OutlinedTextField(
-                value = filter,
-                onValueChange = { filter = it },
-                modifier = Modifier.weight(1f),
-                label = { Text(stringResource(R.string.servers_filter)) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            IconButton(
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.verticalGradient(listOf(CardSurfaceAlt, CardSurface)))
+                    .border(1.dp, Neon.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+            ) {
+                OutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.servers_filter),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = Neon.copy(alpha = 0.8f),
+                        )
+                    },
+                    singleLine = false,
+                    maxLines = 2,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                    ),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            CircleIconButton(
                 enabled = !refreshing,
                 onClick = {
                     scope.launch {
@@ -272,9 +316,18 @@ fun ServersScreen(onConnect: () -> Unit) {
                 },
             ) {
                 if (refreshing) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = Neon,
+                    )
                 } else {
-                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.servers_refresh))
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.servers_refresh),
+                        tint = Neon,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
         }
@@ -283,7 +336,10 @@ fun ServersScreen(onConnect: () -> Unit) {
 
         Spacer(Modifier.height(10.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Button(
                 onClick = {
                     if (testing) {
@@ -292,77 +348,115 @@ fun ServersScreen(onConnect: () -> Unit) {
                         runTests(Store.testCandidates(TEST_BATCH))
                     }
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Neon,
+                    contentColor = Color(0xFF03231B),
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             ) {
+                Icon(
+                    imageVector = if (testing) Icons.Filled.Close else Icons.Filled.Bolt,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    stringResource(
-                        if (testing) R.string.servers_test_stop else R.string.servers_test,
+                    text = stringResource(
+                        if (testing) R.string.servers_test_stop else R.string.servers_speed_test,
                     ),
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+
             OutlinedButton(
                 enabled = !testing && visible.isNotEmpty(),
                 onClick = { runTests(visible, autoConnect = true) },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, Neon.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Text(stringResource(R.string.servers_test_all))
+                Icon(
+                    imageVector = Icons.Filled.Schedule,
+                    contentDescription = null,
+                    tint = Neon,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.servers_test_all), color = Neon)
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                if (testing) {
-                    ProgressBar(
-                        fraction = if (testTotal > 0) tested.toFloat() / testTotal else 0f,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.servers_test_progress, tested, testTotal),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.servers_count, profiles.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+
+            OutlinedButton(
+                enabled = false,
+                onClick = {},
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DateRange,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.servers_count, visible.size),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+        }
+
+        if (testing) {
+            Spacer(Modifier.height(8.dp))
+            ProgressBar(fraction = if (testTotal > 0) tested.toFloat() / testTotal else 0f)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.servers_test_progress, tested, testTotal),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         Spacer(Modifier.height(6.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.servers_healthy_only),
-                style = MaterialTheme.typography.bodySmall,
+            Column(
                 modifier = Modifier.weight(1f),
-            )
-            Switch(checked = healthyOnly, onCheckedChange = { healthyOnly = it })
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.servers_port443_only),
-                style = MaterialTheme.typography.bodySmall,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilterPill(
+                    label = stringResource(R.string.servers_healthy_only),
+                    emoji = "\uD83D\uDE80",
+                    checked = healthyOnly,
+                    onToggle = { healthyOnly = !healthyOnly },
+                )
+                FilterPill(
+                    label = stringResource(R.string.servers_port443_only),
+                    emoji = "\uD83C\uDF10",
+                    checked = port443Only,
+                    onToggle = { port443Only = !port443Only },
+                )
+                FilterPill(
+                    label = stringResource(R.string.servers_survivable_only),
+                    emoji = "\u26A1",
+                    checked = survivableOnly,
+                    onToggle = { survivableOnly = !survivableOnly },
+                )
+            }
+            ShieldHero(
                 modifier = Modifier.weight(1f),
+                active = !testing && visible.any { it.tested && !it.dead },
             )
-            Switch(checked = port443Only, onCheckedChange = { port443Only = it })
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.servers_survivable_only),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(checked = survivableOnly, onCheckedChange = { survivableOnly = it })
-        }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(
                     if (showList) R.string.servers_show_countries else R.string.servers_show_list,
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = Neon,
                 modifier = Modifier
                     .weight(1f)
                     .clickable { showList = !showList },
@@ -372,6 +466,17 @@ fun ServersScreen(onConnect: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = showList,
+                onCheckedChange = { showList = it },
+            )
+        }
+
+        val sweepReasons = SpeedTester.reasons.collectAsState().value
+        if (!testing && sweepReasons.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            ReasonBanner(sweepReasons)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -518,6 +623,43 @@ private fun CountryCard(
     }
 }
 
+/** Rounded switch row with an emoji, the way the design shows filters. */
+@Composable
+private fun FilterPill(label: String, emoji: String, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (checked) Neon.copy(alpha = 0.18f) else CardSurfaceAlt.copy(alpha = 0.7f),
+            )
+            .border(
+                1.dp,
+                if (checked) Neon.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline,
+                RoundedCornerShape(50),
+            )
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = emoji, fontSize = 14.sp)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (checked) Neon else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+        )
+        Box(
+            modifier = Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(if (checked) Neon else MaterialTheme.colorScheme.outline),
+        )
+    }
+}
+
 @Composable
 private fun ServerRow(
     profile: Profile,
@@ -550,33 +692,42 @@ private fun ServerRow(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = Countries.flag(Countries.isoOf(profile.name)),
-                fontSize = 20.sp,
-            )
-            Spacer(Modifier.width(10.dp))
+            BarsIcon(color = accent)
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = profile.name,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = profile.protocol + " · " + Transports.of(profile).label +
-                        " · " + profile.server + ":" + profile.port,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = resultLine(profile, reason),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(CardSurfaceAlt)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = profile.protocol + " · " + Transports.of(profile).label +
+                                " · " + profile.server + ":" + profile.port,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    StatusChip(
+                        text = resultLine(profile, reason),
+                        ok = !profile.dead && profile.tested && profile.latencyMs > 0,
+                    )
+                }
             }
+            Text(
+                text = Countries.flag(Countries.isoOf(profile.name)),
+                fontSize = 18.sp,
+            )
             if (selected) {
                 Icon(
                     imageVector = Icons.Filled.Check,
@@ -595,7 +746,7 @@ private fun ProgressBar(fraction: Float) {
             .fillMaxWidth()
             .height(6.dp)
             .background(
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = CardSurfaceAlt,
                 shape = RoundedCornerShape(3.dp),
             ),
     ) {
@@ -604,7 +755,7 @@ private fun ProgressBar(fraction: Float) {
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .height(6.dp)
                 .background(
-                    color = MaterialTheme.colorScheme.primary,
+                    brush = Brush.horizontalGradient(listOf(Neon, Violet)),
                     shape = RoundedCornerShape(3.dp),
                 ),
         )

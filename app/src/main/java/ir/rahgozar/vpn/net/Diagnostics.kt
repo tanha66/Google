@@ -19,13 +19,24 @@ import java.net.Socket
  */
 object Diagnostics {
 
+    /** Set once from the application so the core log can be read on failure. */
+    @Volatile
+    var appContext: android.content.Context? = null
+
     private const val TIMEOUT_MS = 6000
     private const val PROBE_HOST = "www.gstatic.com"
     private const val PROBE_IP = "1.1.1.1"
 
-    /** Captive portal endpoint: answers 204 on port 80, unlike a bare IP. */
-    private const val PROBE_TRAFFIC_HOST = "cp.cloudflare.com"
-    private const val PROBE_PATH = "/generate_204"
+    /**
+     * Captive portal endpoints. One of them is usually filtered in Iran, so the
+     * stage passes when any of them answers instead of blaming the tunnel for
+     * the first one being blocked.
+     */
+    private val TRAFFIC_TARGETS = listOf(
+        "cp.cloudflare.com" to "/generate_204",
+        "connectivitycheck.gstatic.com" to "/generate_204",
+        "www.gstatic.com" to "/generate_204",
+    )
 
     class Stage(val titleRes: Int, val ok: Boolean, val detail: String)
 
@@ -54,13 +65,25 @@ object Diagnostics {
             "resolved and reached $PROBE_HOST:80"
         }
         stages += stage(R.string.diag_traffic) {
-            // Same host as the previous stage: it is already known reachable
-            // from the proxy, so a failure here means the flow is being cut.
-            SocksProbe.open(port, PROBE_TRAFFIC_HOST, 80).use { socket ->
-                val status = socket.httpStatus(PROBE_TRAFFIC_HOST, PROBE_PATH)
-                if (status !in 200..399) throw IOException("HTTP $status")
-                "HTTP $status"
+            var last: String? = null
+            for ((host, path) in TRAFFIC_TARGETS) {
+                try {
+                    SocksProbe.open(port, host, 80).use { socket ->
+                        val status = socket.httpStatus(host, path)
+                        if (status in 200..399) return@stage "HTTP $status \u00b7 $host"
+                        last = "HTTP $status \u00b7 $host"
+                    }
+                } catch (t: Throwable) {
+                    last = (t.message ?: t.javaClass.simpleName) + " \u00b7 " + host
+                }
             }
+            throw IOException(last ?: "empty response")
+        }
+        // The core knows why it dropped the stream; without this line the
+        // answer is always "something failed".
+        if (stages.any { !it.ok }) {
+            val tail = coreTail()
+            if (tail.isNotEmpty()) stages += Stage(R.string.diag_core_log, false, tail)
         }
         stages.forEach(::log)
         stages
@@ -85,6 +108,17 @@ object Diagnostics {
     } catch (t: Throwable) {
         Stage(titleRes, false, t.message ?: t.javaClass.simpleName)
     }
+
+    private fun coreTail(): String = runCatching {
+        val context = appContext ?: return ""
+        val file = RahgozarVpnService.coreLogFile(context)
+        if (!file.exists()) return ""
+        file.readLines()
+            .filter { it.isNotBlank() }
+            .takeLast(3)
+            .joinToString(" | ")
+            .take(400)
+    }.getOrDefault("")
 
     private fun log(stage: Stage) {
         TunnelState.log("${if (stage.ok) "ok" else "fail"} ${stage.detail}")

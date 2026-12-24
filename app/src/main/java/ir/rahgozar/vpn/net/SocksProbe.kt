@@ -30,16 +30,48 @@ object SocksProbe {
         FAILED,
     }
 
+    /**
+     * A server that answers the SOCKS connect and then sends nothing is not
+     * working, and a VLESS relay says "connected" before the far side is even
+     * dialled, so bytes are the only honest signal. Several endpoints are
+     * tried because one of them is often filtered on Iranian networks; the
+     * first one that answers settles it.
+     */
+    private val CHECK_TARGETS = listOf(
+        "cp.cloudflare.com" to "/generate_204",
+        "connectivitycheck.gstatic.com" to "/generate_204",
+    )
+
     fun check(port: Int): State {
         if (port <= 0) return State.UNAVAILABLE
-        return try {
-            open(port, "1.1.1.1", 80).close()
-            State.OK
-        } catch (t: SocksError) {
-            State.FAILED
-        } catch (t: Throwable) {
-            State.UNAVAILABLE
+        var coreAnswered = false
+        for ((host, path) in CHECK_TARGETS) {
+            val socket = try {
+                open(port, host, 80)
+            } catch (t: SocksError) {
+                coreAnswered = true
+                continue
+            } catch (t: Throwable) {
+                continue
+            }
+            // The core took the request, so from here the answer is only about
+            // whether payload comes back.
+            coreAnswered = true
+            val gotBytes = runCatching {
+                socket.soTimeout = 4000
+                socket.getOutputStream().apply {
+                    write(
+                        ("GET $path HTTP/1.0\r\nHost: $host\r\n" +
+                            "User-Agent: Rahgozar\r\nConnection: close\r\n\r\n").toByteArray(),
+                    )
+                    flush()
+                }
+                socket.getInputStream().read() >= 0
+            }.getOrDefault(false)
+            runCatching { socket.close() }
+            if (gotBytes) return State.OK
         }
+        return if (coreAnswered) State.FAILED else State.UNAVAILABLE
     }
 
     /** A refusal that came back through the core, not a failure to reach it. */

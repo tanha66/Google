@@ -485,7 +485,7 @@ object LinkParser {
         return when (type) {
             "ws", "websocket" -> JSONObject().apply {
                 put("type", "ws")
-                put("path", params["path"]?.ifEmpty { "/" } ?: "/")
+                put("path", safePath(params["path"]))
                 val host = params["host"]
                 if (!host.isNullOrEmpty()) {
                     put("headers", JSONObject().put("Host", host))
@@ -515,6 +515,26 @@ object LinkParser {
             else -> null
         }
     }
+
+    /**
+     * A stray `%` in a path makes the core refuse the whole config with
+     * "parse path: invalid URL escape", which used to look like a dead server.
+     */
+    private fun safePath(raw: String?): String {
+        val path = raw?.ifEmpty { "/" } ?: "/"
+        val out = StringBuilder(path.length)
+        var index = 0
+        while (index < path.length) {
+            val char = path[index]
+            val escaped = char == '%' && index + 2 < path.length &&
+                path[index + 1].isHexDigit() && path[index + 2].isHexDigit()
+            if (char == '%' && !escaped) out.append("%25") else out.append(char)
+            index += 1
+        }
+        return out.toString()
+    }
+
+    private fun Char.isHexDigit(): Boolean = isDigit() || lowercaseChar() in 'a'..'f'
 
     /** `mport=1000-2000,3000` becomes the `server_ports` list sing-box expects. */
     private fun serverPorts(params: Map<String, String>): JSONArray? {

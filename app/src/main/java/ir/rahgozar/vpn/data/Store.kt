@@ -40,7 +40,7 @@ object Store {
     private const val MAX_PER_COUNTRY_AUTO = 3
 
     /** Bumped when the built-in source list changes; user sources are kept. */
-    private const val SOURCES_VERSION = 6
+    private const val SOURCES_VERSION = 7
 
     /** Keep in sync with [ir.rahgozar.vpn.config.ConfigBuilder.DEFAULT_DNS]. */
     private const val DEFAULT_DNS_SERVER = "https://1.1.1.1/dns-query"
@@ -416,6 +416,20 @@ object Store {
             url = "https://t.me/s/vpnfail_v2ray",
             enabled = true,
         ),
+        // These two post almost nothing but Reality links with a complete
+        // public key, which is what survives the current filtering.
+        Source(
+            id = "tg-shadowsocksm",
+            name = "Telegram: ShadowsocksM",
+            url = "https://t.me/s/ShadowsocksM",
+            enabled = true,
+        ),
+        Source(
+            id = "tg-happ-configs",
+            name = "Telegram: happ_configs",
+            url = "https://t.me/s/happ_configs",
+            enabled = true,
+        ),
     )
 
     /**
@@ -431,6 +445,7 @@ object Store {
             "tgparse-hy2", "aliilapro", "ermaozi",
             "tg-v2ray-configs-pool", "tg-free-v2ray", "tg-v2rayngvpn", "tg-proxy-mtm",
             "tg-configv2rayng", "tg-configs-hub", "tg-v2ray-free-conf", "tg-vpnfail",
+            "tg-shadowsocksm", "tg-happ-configs",
         )
         val previous = sources.value.associateBy { it.id }
         val custom = sources.value.filterNot { it.id in legacyIds }

@@ -164,4 +164,5 @@
     <string name="sources_exists">Already in the list</string>
     <string name="servers_failures">Why the last sweep failed</string>
     <string name="servers_speed_test">Speed test</string>
+    <string name="diag_core_log">Core log</string>
 </resources>

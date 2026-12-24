@@ -413,7 +413,14 @@ object ConfigBuilder {
                 tls.put("record_fragment", true)
             }
         }
-        if (mux && outbound.optString("type") != "wireguard") {
+        // Multiplexing is refused by a Vision server: it answers the SOCKS
+        // connect, then drops the stream ("connection upload handshake:
+        // io: read/write on closed pipe"). QUIC based transports cannot carry
+        // an extra stream layer either.
+        val type = outbound.optString("type")
+        val vision = type == "vless" && outbound.optString("flow").isNotEmpty()
+        val noMux = vision || type in setOf("wireguard", "hysteria2", "tuic")
+        if (mux && !noMux) {
             // Carrying several streams in one connection changes the packet
             // sizes that length based filters look for.
             outbound.put(

@@ -25,3 +25,4 @@ dist/
 /sing-box-*-linux-amd64/
 s.tgz
 sing-box-*.tar.gz
+.tools/

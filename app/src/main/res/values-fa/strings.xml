@@ -157,4 +157,5 @@
     <string name="sources_exists">از قبل در لیست هست</string>
     <string name="servers_failures">دلیل خطاهای آخرین تست</string>
     <string name="servers_speed_test">تست سرعت</string>
+    <string name="diag_core_log">لاگ هسته</string>
 </resources>

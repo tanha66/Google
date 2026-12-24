@@ -61,6 +61,10 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     private var consecutiveFailures = 0
     private var variantIndex = 0
 
+    /** Transport knobs for the current attempt only; settings are untouched. */
+    private var attemptFragment = Store.tlsFragment.value
+    private var attemptMux = Store.mux.value
+
     @Volatile
     private var switches = 0
 
@@ -129,6 +133,9 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         if (busy || commandServer != null) return
         busy = true
         resetCoreLog()
+        variantIndex = 0
+        attemptFragment = Store.tlsFragment.value
+        attemptMux = Store.mux.value
         TunnelState.setStatus(TunnelState.Status.CONNECTING)
         startForegroundWith(getString(R.string.notification_connecting))
 
@@ -306,21 +313,16 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             // the loopback SOCKS path never touches the tun.
             when (proxyState()) {
                 SocksProbe.State.OK -> {
+                    // Payload does come back over the loopback path, so the
+                    // server is fine and the tun is what dropped it. Retrying
+                    // the transport is still worth one try, but the server
+                    // keeps its place in the list either way.
                     if (nextTransportVariant()) {
                         TunnelState.log("retrying ${profile.name} with another transport")
                         reloadSelected()
                         return@launch
                     }
-                    // The core accepts the handshake and then sends no payload:
-                    // the server is a shell, not a working exit. Keeping it up
-                    // would show a connected lock with no internet behind it.
-                    TunnelState.log("proxy accepts but sends nothing: ${profile.name} is dead")
-                    Store.markDead(profile, true)
-                    if (!Store.autoSelect.value) {
-                        TunnelState.log("automatic switching is off, keeping this server")
-                        return@launch
-                    }
-                    switchToNext(profile, getString(R.string.reason_no_traffic))
+                    TunnelState.log("proxy carries data but the tun does not: device side, not ${profile.name}")
                     return@launch
                 }
 
@@ -331,6 +333,10 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
 
                 SocksProbe.State.FAILED -> Unit
             }
+            // The core took the request and no payload came back: the server is
+            // a shell, not a working exit.
+            TunnelState.log("proxy accepts but sends nothing: ${profile.name} is dead")
+            Store.markDead(profile, true)
             TunnelState.log("no traffic through ${profile.name}")
             if (!Store.autoSelect.value) {
                 TunnelState.log("automatic switching is off, keeping this server")
@@ -348,9 +354,18 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     private fun nextTransportVariant(): Boolean {
         if (variantIndex >= TRANSPORT_VARIANTS.lastIndex) return false
         variantIndex += 1
-        val (fragment, mux) = TRANSPORT_VARIANTS[variantIndex]
-        Store.setTlsFragment(fragment)
-        Store.setMux(mux)
+        var (fragment, mux) = TRANSPORT_VARIANTS[variantIndex]
+        // A Vision server always refuses mux, so trying it would burn a round
+        // trip and leave the setting on for every later attempt.
+        val vision = Store.selectedProfile()?.link?.contains("xtls-rprx-vision") == true
+        if (mux && vision && variantIndex < TRANSPORT_VARIANTS.lastIndex) {
+            variantIndex += 1
+            val next = TRANSPORT_VARIANTS[variantIndex]
+            fragment = next.first
+            mux = next.second
+        }
+        attemptFragment = fragment
+        attemptMux = mux
         TunnelState.log("transport variant: fragment=$fragment mux=$mux")
         return true
     }
@@ -444,8 +459,8 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
         iranDirect = Store.iranDirect.value,
         dnsServer = Store.dnsServer.value,
         socksPort = socksPort,
-        fragment = Store.tlsFragment.value,
-        mux = Store.mux.value,
+        fragment = attemptFragment,
+        mux = attemptMux,
         logPath = coreLogFile(this).absolutePath,
     )
 

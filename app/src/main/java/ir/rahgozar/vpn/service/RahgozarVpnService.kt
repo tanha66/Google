@@ -96,6 +96,7 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
             allowBypass = { Store.allowBypass.value },
         )
         Notifications.createChannel(this)
+        DefaultInterfaceMonitor.prime(this)
         Core.setup(this)
     }
 
@@ -132,6 +133,8 @@ class RahgozarVpnService : VpnService(), CommandServerHandler {
     private fun startTunnel(userInitiated: Boolean = false) {
         if (busy || commandServer != null) return
         busy = true
+        // The interface name has to be known before the config is built.
+        DefaultInterfaceMonitor.prime(this)
         resetCoreLog()
         variantIndex = 0
         attemptFragment = Store.tlsFragment.value

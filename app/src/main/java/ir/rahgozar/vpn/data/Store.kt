@@ -2,6 +2,7 @@ package ir.rahgozar.vpn.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import ir.rahgozar.vpn.BuildConfig
 import ir.rahgozar.vpn.core.Transports
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
@@ -29,6 +30,7 @@ object Store {
     private const val KEY_DNS_SERVER = "dns_server"
     private const val KEY_SELECTED = "selected"
     private const val KEY_BOOTSTRAP = "bootstrap_seeded"
+    private const val KEY_REVIVED = "revived_version"
     private const val KEY_PROFILES = "profiles"
     private const val KEY_SOURCES = "sources"
     private const val KEY_SOURCES_INITIALIZED = "sources_initialized"
@@ -94,6 +96,7 @@ object Store {
 
         profiles.value = readProfiles()
         appContext = app
+        reviveAfterUpgrade()
         seedBootstrap()
         val storedSources = readSources(prefs.getString(KEY_SOURCES, null))
         if (!prefs.getBoolean(KEY_SOURCES_INITIALIZED, false)) {
@@ -113,6 +116,20 @@ object Store {
     }
 
     // ---- profiles --------------------------------------------------------
+
+    /**
+     * A "dead" mark is a verdict from the build that produced it. When the test
+     * logic changes, keeping those marks hides servers that were only ever
+     * judged by a broken check, so every upgrade clears them once.
+     */
+    private fun reviveAfterUpgrade() {
+        val code = BuildConfig.VERSION_CODE
+        if (prefs.getInt(KEY_REVIVED, 0) >= code) return
+        prefs.edit().putInt(KEY_REVIVED, code).apply()
+        if (profiles.value.none { it.dead }) return
+        profiles.value = profiles.value.map { if (it.dead) it.copy(dead = false) else it }
+        persistProfiles()
+    }
 
     /**
      * A list that never had a server cannot fetch one, so the shipped links are

@@ -1,5 +1,6 @@
 package ir.rahgozar.vpn.config
 
+import ir.rahgozar.vpn.core.DefaultInterfaceMonitor
 import ir.rahgozar.vpn.core.TunSpec
 import ir.rahgozar.vpn.net.LinkParser
 import org.json.JSONArray
@@ -240,6 +241,7 @@ object ConfigBuilder {
                 put("rules", rules)
                 put("final", TAG_TOR)
                 put("auto_detect_interface", true)
+                DefaultInterfaceMonitor.currentName()?.let { put("default_interface", it) }
             },
         )
         return config.toString(2)
@@ -380,8 +382,12 @@ object ConfigBuilder {
             JSONObject().apply {
                 put("rules", rules)
                 put("final", LinkParser.TAG_PROXY)
-                // Keep the core's own sockets outside the tunnel.
+                // Keep the core's own sockets outside the tunnel. The name is a
+                // static fallback: when Android never delivers the interface
+                // callback the core still has somewhere to dial from, which is
+                // what "no available network interface" was denying it.
                 put("auto_detect_interface", true)
+                DefaultInterfaceMonitor.currentName()?.let { put("default_interface", it) }
                 // Resolving the proxy server's own domain must never go through
                 // the proxy, otherwise there is a chicken and egg problem.
                 put("default_domain_resolver", DNS_DIRECT)

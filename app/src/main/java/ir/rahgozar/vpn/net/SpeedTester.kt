@@ -9,6 +9,7 @@ import ir.rahgozar.vpn.core.TestCommandHandler
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
 import ir.rahgozar.vpn.service.TestService
+import ir.rahgozar.vpn.service.TunnelState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -181,6 +182,11 @@ object SpeedTester {
      * nothing can be told apart from a test engine that cannot start at all.
      */
     suspend fun selfTest(): String = withContext(Dispatchers.IO) {
+        if (TunnelState.socksPort.value > 0) {
+            // One core per process: the running tunnel holds its cache file, so
+            // a second service waits thirty seconds and then fails.
+            return@withContext "اول اتصال را قطع کن، بعد تست موتور را بزن"
+        }
         val port = freePort()
         val outbound = org.json.JSONObject()
             .put("type", "direct")
@@ -238,6 +244,12 @@ object SpeedTester {
         onResult: (Profile, Outcome) -> Unit,
     ) = withContext(Dispatchers.IO) {
         if (targets.isEmpty()) return@withContext
+        // Testing while the tunnel runs cannot work: the core is a single
+        // process wide instance and the sweep would mark every server dead.
+        if (TunnelState.socksPort.value > 0) {
+            TunnelState.log("speed test skipped: disconnect first")
+            return@withContext
+        }
         if (!testing.compareAndSet(expect = false, update = true)) return@withContext
         try {
             runBatch(targets, onResult)

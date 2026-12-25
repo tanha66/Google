@@ -39,6 +39,16 @@ object LinkParser {
 
     fun isSupported(link: String): Boolean = parse(link.trim(), "", 0) != null
 
+    /**
+     * Transports the bundled core cannot speak. Mapping them onto plain TCP
+     * would add a server that can never connect, so the link is refused and
+     * the row says "unsupported" instead of failing later without a reason.
+     */
+    private val UNSUPPORTED_TRANSPORTS = setOf("xhttp", "splithttp", "kcp", "mkcp")
+
+    private fun unsupportedTransport(params: Map<String, String>): Boolean =
+        (params["type"] ?: "").lowercase() in UNSUPPORTED_TRANSPORTS
+
     // ----------------------------------------------------------------- warp
 
     /** A `warp://` link carries the ready made WireGuard endpoint. */
@@ -85,6 +95,7 @@ object LinkParser {
             if (!flow.isNullOrEmpty() && (security == "tls" || security == "reality" || security == "xtls")) {
                 put("flow", flow)
             }
+            if (unsupportedTransport(params)) return null
             val packetEncoding = params["packetEncoding"] ?: params["packet_encoding"]
             if (packetEncoding == "xudp" || packetEncoding == "packetaddr") {
                 put("packet_encoding", packetEncoding)
@@ -108,6 +119,7 @@ object LinkParser {
         if (host.isEmpty() || uuid.isEmpty()) return null
 
         val network = json.optString("net", "tcp").ifEmpty { "tcp" }
+        if (network.lowercase() in UNSUPPORTED_TRANSPORTS) return null
         val headerHost = json.optString("host")
         val path = json.optString("path")
         val tlsValue = json.optString("tls").lowercase()

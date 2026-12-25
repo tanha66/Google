@@ -71,6 +71,7 @@ import ir.rahgozar.vpn.core.Transports
 import ir.rahgozar.vpn.data.Countries
 import ir.rahgozar.vpn.data.Profile
 import ir.rahgozar.vpn.data.Store
+import ir.rahgozar.vpn.net.Warp
 import ir.rahgozar.vpn.net.SpeedTester
 import ir.rahgozar.vpn.net.SubscriptionRepository
 import ir.rahgozar.vpn.service.RahgozarVpnService
@@ -106,6 +107,7 @@ fun ServersScreen(onConnect: () -> Unit) {
     }
 
     var filter by remember { mutableStateOf("") }
+    var addingWarp by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var healthyOnly by remember { mutableStateOf(false) }
     var port443Only by remember { mutableStateOf(false) }
@@ -295,6 +297,33 @@ fun ServersScreen(onConnect: () -> Unit) {
                         unfocusedContainerColor = Color.Transparent,
                     ),
                 )
+            }
+            Spacer(Modifier.width(10.dp))
+            // WireGuard to Cloudflare is the one path that needs no channel and
+            // no purchased server, so it belongs one tap from the list.
+            CircleIconButton(
+                enabled = !addingWarp,
+                onClick = {
+                    addingWarp = true
+                    scope.launch {
+                        val added = runCatching { Warp.add() }.getOrDefault(false)
+                        addingWarp = false
+                        Store.showMessage(
+                            context.getString(if (added) R.string.warp_added else R.string.warp_failed),
+                        )
+                    }
+                },
+            ) {
+                if (addingWarp) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        Icons.Filled.Bolt,
+                        contentDescription = stringResource(R.string.servers_add_warp),
+                        tint = Neon,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(10.dp))
             CircleIconButton(

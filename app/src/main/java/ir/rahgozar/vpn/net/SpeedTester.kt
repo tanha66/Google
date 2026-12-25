@@ -53,12 +53,20 @@ object SpeedTester {
      * for: Cloudflare is throttled or blocked in some of them, so it is only a
      * last resort for the latency probe.
      */
+    /**
+     * Plain HTTP endpoints that stay open on Iranian carriers. Google and
+     * Cloudflare hosts answer a clean network but are filtered here, so a list
+     * of only those made every server look dead on the networks this app is
+     * built for. The first one that answers settles the verdict.
+     */
     private val latencyTargets = listOf(
-        "http://www.gstatic.com/generate_204",
-        "http://connectivitycheck.gstatic.com/generate_204",
-        "http://www.google.com/generate_204",
         "http://detectportal.firefox.com/success.txt",
+        "http://www.msftconnecttest.com/connecttest.txt",
+        "http://neverssl.com/",
+        "http://example.com/",
+        "http://www.wikipedia.org/",
         "http://cp.cloudflare.com/generate_204",
+        "http://www.gstatic.com/generate_204",
     )
 
     private val speedTargets = listOf(

@@ -33,9 +33,11 @@ object Diagnostics {
      * the first one being blocked.
      */
     private val TRAFFIC_TARGETS = listOf(
+        "detectportal.firefox.com" to "/success.txt",
+        "www.msftconnecttest.com" to "/connecttest.txt",
+        "neverssl.com" to "/",
+        "example.com" to "/",
         "cp.cloudflare.com" to "/generate_204",
-        "connectivitycheck.gstatic.com" to "/generate_204",
-        "www.gstatic.com" to "/generate_204",
     )
 
     class Stage(val titleRes: Int, val ok: Boolean, val detail: String)

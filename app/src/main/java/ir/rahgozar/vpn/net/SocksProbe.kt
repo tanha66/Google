@@ -38,8 +38,10 @@ object SocksProbe {
      * first one that answers settles it.
      */
     private val CHECK_TARGETS = listOf(
+        "detectportal.firefox.com" to "/success.txt",
+        "www.msftconnecttest.com" to "/connecttest.txt",
+        "neverssl.com" to "/",
         "cp.cloudflare.com" to "/generate_204",
-        "connectivitycheck.gstatic.com" to "/generate_204",
     )
 
     fun check(port: Int): State {
